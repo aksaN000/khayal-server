@@ -1,0 +1,69 @@
+import type { Request, Response } from "express";
+import { z } from "zod";
+import { TARGET_TYPES } from "../../types/index.js";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { rateLimit } from "../../utils/rateLimit.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { targetInfo } from "../appreciation/model.js";
+import { notificationModel } from "../notification/model.js";
+import { commentModel } from "./model.js";
+
+const listSchema = z.object({ targetType: z.enum(TARGET_TYPES), targetId: z.string().regex(/^[a-f\d]{24}$/i) });
+
+async function addComment(req: Request, res: Response) {
+  rateLimit(`comment:${req.user!.id}`, 30, 10 * 60 * 1000, "You are commenting quickly. Please wait a minute.");
+  const targetId = toObjectId(req.body.targetId)!;
+  const target = await targetInfo(req.body.targetType, targetId);
+  if (!target) throw new AppError(404, "This could not be found");
+  const me = toObjectId(req.user!.id)!;
+  const author = await commentModel.findAuthor(me);
+  if (!author || author.isBanned) throw new AppError(403, "Your account cannot comment right now");
+
+  let parentId = null;
+  let parentAuthor = null;
+  if (req.body.parentId) {
+    const parent = await commentModel.findById(toObjectId(req.body.parentId)!);
+    if (!parent || !parent.targetId.equals(targetId) || parent.targetType !== req.body.targetType || parent.isHidden) throw new AppError(400, "You can only reply to a comment on this page");
+    parentId = parent.parentId ?? parent._id;
+    parentAuthor = parent.authorId;
+  }
+
+  const data = await commentModel.insert({
+    targetType: req.body.targetType,
+    targetId,
+    authorId: me,
+    author: { name: author.name, image: author.image ?? null, isArtist: author.role === "seller" && author.sellerStatus === "approved" },
+    parentId,
+    text: req.body.text,
+    isHidden: false,
+    createdAt: new Date(),
+  });
+
+  const notes = [];
+  if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on "${target.title}".`, target.link));
+  if (parentAuthor && !parentAuthor.equals(me) && !parentAuthor.equals(target.ownerId)) {
+    notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on "${target.title}".`, target.link));
+  }
+  await Promise.all(notes);
+  sendResponse(res, { statusCode: 201, message: "Comment added", data });
+}
+
+async function listComments(req: Request, res: Response) {
+  const query = listSchema.parse(req.query);
+  const isAdmin = req.user?.role === "admin";
+  const rows = await commentModel.forTarget(query.targetType, toObjectId(query.targetId)!, isAdmin);
+  sendResponse(res, { message: "Comments retrieved", data: rows });
+}
+
+async function deleteComment(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid comment id");
+  const comment = await commentModel.findById(id);
+  if (!comment) throw new AppError(404, "This comment could not be found");
+  if (req.user!.role !== "admin" && !comment.authorId.equals(req.user!.id)) throw new AppError(403, "You can only delete your own comments");
+  const removed = await commentModel.remove(comment);
+  sendResponse(res, { message: removed > 1 ? "The comment and its replies were deleted" : "The comment was deleted" });
+}
+
+export const commentController = { addComment, listComments, deleteComment };
