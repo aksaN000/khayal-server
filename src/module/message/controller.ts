@@ -9,6 +9,7 @@ import { isDemo, isSample } from "../../utils/demo.js";
 import { blockedBetween } from "../../utils/privacy.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
+import { notificationModel } from "../notification/model.js";
 import { userModel } from "../user/model.js";
 import { messageModel } from "./model.js";
 import { pageQuery } from "./validation.js";
@@ -125,6 +126,7 @@ async function start(req: Request, res: Response) {
   if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
   const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work);
+  if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
   sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id) } });
 }
 

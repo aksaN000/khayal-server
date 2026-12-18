@@ -11,6 +11,7 @@ const PREF_FOR: Record<string, NotifyPref> = {
   appreciation: "appreciations",
   new_work: "newWorks",
   review_new: "reviews",
+  message_new: "messages",
 };
 
 const users = () => getDB().collection<UserDoc>("user");

@@ -27,6 +27,8 @@ try {
   const conv = s1.body.data.conversationId;
   const retry = await call("POST", `/messages/with/${id.b}`, T.a, { text: "Hello, I love your river sketches.", clientId: first });
   check("a retried send is not doubled", retry.body.data.message._id === s1.body.data.message._id && retry.body.data.conversationId === conv);
+  const notes = await db.collection("notifications").find({ userId: (await db.collection("user").findOne({ email: E.b }))._id, type: "message_new" }).toArray();
+  check("a new conversation notifies once, even after a retry", notes.length === 1 && notes[0].link === `/messages?c=${conv}`, JSON.stringify(notes.length));
   check("with/ now points to the conversation", (await call("GET", `/messages/with/${id.b}`, T.a)).body.data.conversationId === conv);
 
   // unread and read
@@ -59,7 +61,11 @@ try {
   await call("PATCH", "/users/me/settings", T.b, { messagesFrom: "following" });
   check("following: a stranger is refused", (await call("POST", `/messages/with/${id.b}`, T.c, { text: "Hi", clientId: cid() })).status === 403);
   await call("POST", `/follows/${id.c}`, T.b);
+  await call("PATCH", "/users/me/settings", T.b, { notify: { messages: false } });
   check("following: someone b follows can write", (await call("POST", `/messages/with/${id.b}`, T.c, { text: "Hi, thanks for the follow", clientId: cid() })).status === 201);
+
+  check("muted: no notification for a new conversation", (await db.collection("notifications").countDocuments({ userId: (await db.collection("user").findOne({ email: E.b }))._id, type: "message_new" })) === 1);
+  check("replies never notify", (await db.collection("notifications").countDocuments({ userId: (await db.collection("user").findOne({ email: E.a }))._id, type: "message_new" })) === 0);
 
   // asking about a work stays open
   await call("PATCH", "/users/me/settings", T.shop, { messagesFrom: "nobody" });

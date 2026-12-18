@@ -32,7 +32,7 @@ export type PersonRef = { id: string; name: string; image: string | null };
 
 export const COMMENTS_FROM = ["everyone", "following", "nobody"] as const;
 export type CommentsFrom = (typeof COMMENTS_FROM)[number];
-export const NOTIFY_PREFS = ["follows", "comments", "appreciations", "newWorks", "reviews"] as const;
+export const NOTIFY_PREFS = ["follows", "comments", "appreciations", "newWorks", "reviews", "messages"] as const;
 export type NotifyPref = (typeof NOTIFY_PREFS)[number];
 
 export type UserDoc = {
