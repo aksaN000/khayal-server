@@ -8,6 +8,7 @@ import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { followModel } from "../follow/model.js";
 import { authorSnapshot, postModel } from "./model.js";
+import { personalDiscover } from "./service.js";
 import { feedQuerySchema, kindsQuery } from "./validation.js";
 
 async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
@@ -155,6 +156,13 @@ async function getFeed(req: Request, res: Response) {
   }
 
   if (query.tab === "discover" || !viewer) {
+    const personal = viewer ? await personalDiscover(viewer, query.page, query.limit, { kind: query.kind, custom: query.custom, from: query.from, exclude: blocks }) : null;
+    if (personal) {
+      const posts = await decorate(personal.rows.map((row) => row.post), viewer);
+      const items = posts.map((post, i) => ({ type: "post" as const, at: post.createdAt, post, reason: personal.rows[i].reason }));
+      sendResponse(res, { message: "Discover, for you", data: { items, nextPage: personal.hasMore ? query.page + 1 : null, personal: true } });
+      return;
+    }
     const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, custom: query.custom, from: query.from, exclude: blocks });
     const items = (await decorate(rows.slice(0, query.limit), viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Discover", data: { items, nextPage: rows.length > query.limit ? query.page + 1 : null } });

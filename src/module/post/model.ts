@@ -76,10 +76,10 @@ function worksBefore(sellerIds: ObjectId[], before: Date | undefined, limit: num
     .toArray();
 }
 
-function popular(skip: number, limit: number, f: PostFilter = {}) {
+function popular(skip: number, limit: number, f: PostFilter = {}, keepScore = false) {
   const since = new Date(Date.now() - (f.kind || f.custom || f.from ? 3650 : 120) * 24 * 3600 * 1000);
   return posts()
-    .aggregate<PostDoc>([
+    .aggregate<PostDoc & { score?: number }>([
       { $match: { ...VISIBLE, ...extra(f), createdAt: { $gte: since } } },
       {
         $addFields: {
@@ -94,7 +94,7 @@ function popular(skip: number, limit: number, f: PostFilter = {}) {
       { $sort: { score: -1, createdAt: -1 } },
       { $skip: skip },
       { $limit: limit },
-      { $project: { score: 0 } },
+      ...(keepScore ? [] : [{ $project: { score: 0 } }]),
     ])
     .toArray();
 }
