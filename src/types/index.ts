@@ -40,6 +40,7 @@ export type UserDoc = {
   businessName?: string | null;
   businessDescription?: string | null;
   makesArt?: boolean;
+  artistVerified?: boolean;
   phone?: string | null;
   address?: string | null;
   city?: string | null;
@@ -134,13 +135,17 @@ export type ListingDoc = {
 export const APPLICATION_STATUSES = ["pending", "approved", "rejected"] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
+export const APPLICATION_TYPES = ["verify", "shop"] as const;
+export type ApplicationType = (typeof APPLICATION_TYPES)[number];
+
 export type SellerApplicationDoc = {
   _id: ObjectId;
   userId: ObjectId;
+  type: ApplicationType;
   applicant: { name: string; email: string; image: string | null };
-  businessName: string;
+  businessName: string | null;
   businessDescription: string;
-  nidOrDocument: string;
+  nidOrDocument: string | null;
   authorshipProof: string[];
   portfolioUrl: string | null;
   status: ApplicationStatus;

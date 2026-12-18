@@ -83,7 +83,7 @@ async function activity(sellerId?: ObjectId) {
       .sort({ updatedAt: -1 })
       .limit(8)
       .toArray(),
-    sellerId ? [] : db.collection("sellerApplications").find({}, { projection: { businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+    sellerId ? [] : db.collection("sellerApplications").find({}, { projection: { type: 1, applicant: 1, businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
     db
       .collection("orders")
       .find(sellerId ? { sellerId } : {}, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1 } })
@@ -119,7 +119,7 @@ async function activity(sellerId?: ObjectId) {
     ...applications.map((app) => ({
       type: "application",
       at: app.createdAt,
-      text: `${app.businessName} applied to become an artist${app.status === "pending" ? "" : ` (${app.status})`}`,
+      text: `${app.type === "verify" ? `${app.applicant?.name ?? "Someone"} asked to be verified as an artist` : `${app.businessName} applied to open a shop`}${app.status === "pending" ? "" : ` (${app.status})`}`,
       by: null,
       href: `${base}/sellers`,
     })),
@@ -318,7 +318,7 @@ async function userOverview(userId: ObjectId) {
         { $project: { _id: 0, value: 1, available: 1, gone: 1, studios: { $size: "$studios" } } },
       ])
       .toArray(),
-    db.collection("sellerApplications").findOne({ userId }, { sort: { createdAt: -1 }, projection: { businessName: 1, status: 1, rejectionReason: 1, createdAt: 1 } }),
+    db.collection("sellerApplications").findOne({ userId }, { sort: { createdAt: -1 }, projection: { type: 1, businessName: 1, status: 1, rejectionReason: 1, createdAt: 1 } }),
   ]);
   const count = (statuses: string[]) => orderStatus.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row.n, 0);
   const orders = orderStatus.reduce((sum, row) => sum + row.n, 0);
