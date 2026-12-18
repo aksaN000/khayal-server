@@ -49,4 +49,11 @@ function findSeller(id: ObjectId) {
   return getDB().collection<UserDoc>("user").findOne({ _id: id });
 }
 
-export const listingModel = { findMany, findById, insert, update, remove, incrementViews, countOrders, findCategory, findCategoryBySlug, findSeller };
+function findCredits() {
+  return listings()
+    .find({ original: { $ne: null }, status: { $in: ["approved", "sold"] } }, { projection: { title: 1, original: 1, category: 1 } })
+    .sort({ "original.artist": 1, title: 1 })
+    .toArray();
+}
+
+export const listingModel = { findMany, findById, insert, update, remove, incrementViews, countOrders, findCategory, findCategoryBySlug, findSeller, findCredits };

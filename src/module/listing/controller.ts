@@ -90,6 +90,11 @@ async function getAllForAdmin(req: Request, res: Response) {
   await paginate(res, query, query.status ? { status: query.status } : {}, "All listings retrieved");
 }
 
+async function getCredits(_req: Request, res: Response) {
+  const data = await listingModel.findCredits();
+  sendResponse(res, { message: "Image credits retrieved", data });
+}
+
 async function getListing(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid listing id");
@@ -208,6 +213,7 @@ export const listingController = {
   getMyListings,
   getAllForAdmin,
   getListing,
+  getCredits,
   createListing,
   updateListing,
   deleteListing,
