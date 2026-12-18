@@ -41,7 +41,7 @@ async function createReview(req: Request, res: Response) {
     throw error;
   }
   await reviewModel.markOrderReviewed(orderId, now);
-  await notificationModel.notify(order.sellerId, "review_new", `${data.reviewer.name} gave "${order.listing.title}" ${data.rating} star${data.rating === 1 ? "" : "s"}.`, `/artists/${String(order.sellerId)}#reviews`);
+  await notificationModel.notify(order.sellerId, "review_new", `${data.reviewer.name} gave "${order.listing.title}" ${data.rating} star${data.rating === 1 ? "" : "s"}.`, `/artists/${String(order.sellerId)}?tab=reviews`);
   sendResponse(res, { statusCode: 201, message: "Thank you. Your review is now on the studio page.", data });
 }
 

@@ -50,6 +50,7 @@ export const refundSchema = z.object({
 export const orderListSchema = z.object({
   status: z.enum(ORDER_STATUSES).optional().catch(undefined),
   paymentStatus: z.enum(PAYMENT_STATUSES).optional().catch(undefined),
+  problem: z.enum(["open"]).optional().catch(undefined),
   search: z.string().trim().max(100).optional().catch(undefined),
   from: z.coerce.date().optional().catch(undefined),
   to: z.coerce.date().optional().catch(undefined),

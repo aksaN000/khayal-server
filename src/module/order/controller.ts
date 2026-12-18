@@ -50,6 +50,7 @@ async function list(res: Response, query: OrderListQuery, base: Filter<OrderDoc>
   const filter: Filter<OrderDoc> = { ...base };
   if (query.status) filter.status = query.status;
   if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+  if (query.problem === "open") Object.assign(filter, { problem: { $ne: null }, "problem.decision": null });
   if (query.from || query.to) filter.createdAt = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
   if (query.search) {
     const term = query.search.replace(/^KH-/i, "");
