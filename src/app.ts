@@ -8,7 +8,9 @@ import { artistRoutes } from "./module/artist/route.js";
 import { categoryRoutes } from "./module/category/route.js";
 import { contactRoutes } from "./module/contact/route.js";
 import { listingRoutes } from "./module/listing/route.js";
+import { applicationRoutes } from "./module/sellerApplication/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
+import { userRoutes } from "./module/user/route.js";
 import { wishlistRoutes } from "./module/wishlist/route.js";
 
 const app = express();
@@ -27,6 +29,8 @@ app.use("/artists", artistRoutes);
 app.use("/categories", categoryRoutes);
 app.use("/contact", contactRoutes);
 app.use("/listings", listingRoutes);
+app.use("/seller-applications", applicationRoutes);
+app.use("/users", userRoutes);
 app.use("/wishlist", wishlistRoutes);
 
 app.use(notFound);
