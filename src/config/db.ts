@@ -27,10 +27,10 @@ function ensureIndexes(database: Db) {
     c("comments").createIndex({ targetType: 1, targetId: 1, createdAt: 1 }),
     c("appreciations").createIndex({ userId: 1, targetType: 1, targetId: 1 }, { unique: true }),
     c("shows").createIndex({ opensAt: -1 }),
+    c("conversations").createIndex({ key: 1 }, { unique: true }),
     c("conversations").createIndex({ "participants.userId": 1, lastMessageAt: -1 }),
     c("messages").createIndex({ conversationId: 1, seq: 1 }, { unique: true }),
     c("messages").createIndex({ senderId: 1, clientId: 1 }, { unique: true }),
-    c("blocks").createIndex({ blockerId: 1, blockedId: 1 }, { unique: true }),
     c("reports").createIndex({ status: 1, createdAt: -1 }),
   ]);
 }

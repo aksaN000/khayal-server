@@ -51,6 +51,7 @@ export type UserDoc = {
   followingPublic?: boolean;
   hidden?: boolean;
   commentsFrom?: CommentsFrom;
+  messagesFrom?: CommentsFrom;
   showCity?: boolean;
   personalize?: boolean;
   notify?: Partial<Record<NotifyPref, boolean>>;
@@ -358,4 +359,27 @@ export type ShowDoc = {
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type MessageWork = { _id: ObjectId; title: string; image: string; sellerId: ObjectId };
+
+export type ConversationDoc = {
+  _id: ObjectId;
+  key: string;
+  participants: { userId: ObjectId; lastReadSeq: number }[];
+  lastSeq: number;
+  lastMessage: { text: string; senderId: ObjectId; at: Date } | null;
+  lastMessageAt: Date;
+  createdAt: Date;
+};
+
+export type MessageDoc = {
+  _id: ObjectId;
+  conversationId: ObjectId;
+  seq: number;
+  senderId: ObjectId;
+  clientId: string;
+  text: string;
+  work: MessageWork | null;
+  createdAt: Date;
 };
