@@ -37,6 +37,7 @@ try {
   await call("POST", `/follows/${id.b}`, T.a);
   await call("POST", `/follows/${id.a}`, T.b);
   await call("POST", `/users/${id.a}/block`, T.shop);
+  await call("POST", `/messages/with/${id.b}`, T.a, { text: "Goodbye for now.", clientId: `close${tag}` });
   const before = await db.collection("posts").findOne({ _id: new ObjectId(bPost) });
   check("setup: b's post has a comment and an appreciation", before.commentCount === 1 && before.appreciationCount === 1);
 
@@ -79,6 +80,7 @@ try {
   check("follows both ways are gone", (await db.collection("follows").countDocuments({ $or: [{ followerId: id.a }, { followingId: id.a }] })) === 0);
   const b = await db.collection("user").findOne({ _id: id.b });
   check("follower counts are fixed", (b.followerCount ?? 0) === 0 && (b.followingCount ?? 0) === 0, JSON.stringify({ f: b.followerCount, g: b.followingCount }));
+  check("conversations and messages are gone", (await db.collection("conversations").countDocuments({ "participants.userId": id.a })) === 0 && (await db.collection("messages").countDocuments({ senderId: id.a })) === 0);
   check("removed from others' block lists", !(await db.collection("user").findOne({ _id: id.shop })).blocked?.some((x) => x.equals(id.a)));
   const order = await db.collection("orders").findOne({ _id: orderId });
   check("order kept for the artist, without name or address", order && order.buyer.name === "Former member" && order.shippingAddress.address === "" && order.shippingAddress.phone === "");
