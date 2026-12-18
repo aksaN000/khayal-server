@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { type Db, ObjectId } from "mongodb";
+import { identityOf } from "../module/post/model.js";
 import type { AppreciationDoc, CommentDoc, FollowDoc, ListingDoc, NotificationDoc, OrderDoc, PostDoc, ReportDoc, UserDoc } from "../types/index.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -8,7 +9,7 @@ const stableId = (value: string) => new ObjectId(hash(value).slice(0, 24));
 
 type Studio = "rong" | "nodi" | "shilpa" | "alo";
 
-const STUDIO_POSTS: { studio: Studio; kind: PostDoc["kind"]; hours: number; caption: string; category: string; link?: boolean; framed?: boolean }[] = [
+const STUDIO_POSTS: { studio: Studio; as?: "self"; kind: PostDoc["kind"]; hours: number; caption: string; category: string; link?: boolean; framed?: boolean }[] = [
   { studio: "rong", kind: "process", hours: 5, category: "calligraphy", link: true, caption: "Proofing a new calligraphy edition today. The gold in the border kept printing too warm, so we made three proofs before it matched the museum scan. Edition of 25, numbered by hand." },
   { studio: "shilpa", kind: "finished", hours: 19, category: "woodblock-prints", link: true, caption: "Fresh from the printer: a woodblock edition on heavy cotton paper. The blues came out exactly as deep as the original. Each one is checked under daylight before it is signed." },
   { studio: "alo", kind: "process", hours: 30, category: "landscapes", framed: true, caption: "Cutting mats for this week's framed prints. A wider mat gives a small landscape room to breathe, so we leave at least 6 cm on every side." },
@@ -17,22 +18,16 @@ const STUDIO_POSTS: { studio: Studio; kind: PostDoc["kind"]; hours: number; capt
   { studio: "nodi", kind: "process", hours: 96, category: "textile-art", caption: "Packing day. Corner guards, two layers of board, a handwritten note, and a photo of the parcel for the buyer before it leaves with the courier." },
   { studio: "nodi", kind: "finished", hours: 130, category: "rivers-and-boats", link: true, framed: true, caption: "Light on water never gets old. This river scene is one of our favourites from the new batch, framed in natural wood." },
   { studio: "shilpa", kind: "visit", hours: 170, category: "botanical", caption: "Spent the afternoon reading about how botanical artists worked from living specimens. Every leaf in prints like this one was drawn from life, often over many days." },
-  { studio: "rong", kind: "sketch", hours: 210, category: "drawing-and-sketch", caption: "Testing paper for a charcoal-study edition. The smoother sheet kept the faint grey lines, so that is the one we will use." },
+  { studio: "rong", as: "self", kind: "sketch", hours: 210, category: "drawing-and-sketch", caption: "Testing paper for a charcoal-study edition. The smoother sheet kept the faint grey lines, so that is the one I will use." },
   { studio: "alo", kind: "thought", hours: 300, category: "still-life", caption: "A reminder that a print never replaces the original. It lets a work you love live with you, and points back to the museum that keeps it safe." },
 ];
 
-const MEMBER_POSTS: { buyer: string; hours: number; caption: string }[] = [
-  { buyer: "mehjabin", hours: 26, caption: "It arrived and it is even softer in person. Hung above the sofa, with the morning light on it. Thank you to the studio for the careful packing." },
-  { buyer: "tanjim", hours: 80, caption: "First artwork I have ever bought. I measured the wall three times before choosing the size. No regrets." },
-  { buyer: "priya", hours: 150, caption: "Moved this print from the hallway to my study, and the whole room feels calmer." },
-];
-
-const WORD_POSTS: { by: string; kind: PostDoc["kind"]; hours: number; caption: string }[] = [
-  { by: "nabila", kind: "visit", hours: 12, caption: "Went to a small group show in Dhanmondi this evening. A row of tiny rain studies in watercolour, each the size of a postcard. I stood in front of them far longer than I expected." },
-  { by: "studio:rong", kind: "thought", hours: 36, caption: "Question for the people who collect calligraphy: do you hang it at eye level like a painting, or a little higher so it reads like a line of text? We keep going back and forth." },
+const WORD_POSTS: { by: string; as?: "studio"; kind: PostDoc["kind"]; hours: number; caption: string }[] = [
+  { by: "mitu", kind: "visit", hours: 12, caption: "Went to a small group show in Khulna this evening. A row of tiny rain studies in watercolour, each the size of a postcard. I stood in front of them far longer than I expected." },
+  { by: "rong", kind: "thought", hours: 36, caption: "Question for the people who collect calligraphy: do you hang it at eye level like a painting, or a little higher so it reads like a line of text? I keep going back and forth." },
   { by: "shuvo", kind: "thought", hours: 58, caption: "Rainy afternoon, sketchbook open, nothing good coming out. Some days the practice is just showing up." },
-  { by: "demo", kind: "thought", hours: 110, caption: "I used to think art was something you go and see once a year. Following a few studios here has made it part of my week. Thank you to everyone who shares their process." },
-  { by: "lamia", kind: "visit", hours: 190, caption: "Took my nephew to see an exhibition of children's paintings at his school. The bravest colours in the room were all by seven year olds." },
+  { by: "arif", kind: "process", hours: 110, caption: "Painted on site in Srimangal this morning. The mist lifted halfway through and every green in the box changed with it. Some days the light finishes the painting for you." },
+  { by: "rong", as: "studio", kind: "thought", hours: 190, caption: "Thank you to everyone who has asked how our prints are made. We will share one proof day every month here: the scan, the colour check and the paper choice." },
 ];
 
 const COMMENTS = [
@@ -70,9 +65,10 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     comments.deleteMany({ targetType: "post", targetId: { $in: seededPosts.map((p) => p._id) } }),
   ]);
 
-  const people = await users.find({ $or: [{ email: /\.collector@sample\.khayal\.art$/ }, { email: { $in: ["demo.user@khayal.art", "demo.artist@khayal.art"] } }] }).toArray();
+  await users.updateOne({ email: "shuvo.collector@sample.khayal.art" }, { $set: { makesArt: true } });
+  const people = await users.find({ $or: [{ email: /\.(collector|applicant)@sample\.khayal\.art$/ }, { email: { $in: ["demo.user@khayal.art", "demo.artist@khayal.art"] } }] }).toArray();
   const byEmail = (email: string) => people.find((person) => person.email === email);
-  const collector = (key: string) => (key === "demo" ? byEmail("demo.user@khayal.art") : byEmail(`${key}.collector@sample.khayal.art`));
+  const writer = (key: string) => byEmail(`${key}.collector@sample.khayal.art`) ?? byEmail(`${key}.applicant@sample.khayal.art`);
   const collectors = people.filter((person) => person.email.endsWith(".collector@sample.khayal.art"));
   const demoUser = byEmail("demo.user@khayal.art");
   const studioUsers = new Map<Studio, UserDoc>();
@@ -107,7 +103,10 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
   });
   addFollow(studioUsers.get("rong"), studioUsers.get("nodi"), 600);
   addFollow(studioUsers.get("nodi"), studioUsers.get("rong"), 590);
-  addFollow(collectors[0], collector("mehjabin"), 90);
+  addFollow(demoUser, writer("shuvo"), 70);
+  addFollow(demoUser, writer("arif"), 20);
+  collectors.slice(0, 4).forEach((person, i) => addFollow(person, writer(i % 2 ? "arif" : "mitu"), 15 + i * 5));
+  addFollow(collectors[0], writer("shuvo"), 90);
   if (followRows.length) await follows.insertMany(followRows);
 
   const studioWorks = new Map<Studio, ListingDoc[]>();
@@ -116,11 +115,8 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     studioWorks.set(key, works);
   }
 
-  const postRows: PostDoc[] = [];
-  const snapshot = (user: UserDoc) => {
-    const isArtist = user.role === "seller" && user.sellerStatus === "approved";
-    return { id: user._id, name: user.name, image: user.image ?? null, businessName: isArtist ? (user.businessName ?? null) : null, isArtist, city: user.city ?? null };
-  };
+  type DraftPost = Omit<PostDoc, "views" | "pinned" | "editedAt">;
+  const postRows: DraftPost[] = [];
   const usedWorks = new Set<string>();
   for (const [index, plan] of STUDIO_POSTS.entries()) {
     const user = studioUsers.get(plan.studio);
@@ -135,7 +131,8 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     postRows.push({
       _id: stableId(`post:studio:${index}`),
       authorId: user._id,
-      author: snapshot(user),
+      author: identityOf(user, plan.as ?? "studio"),
+      postedAs: plan.as ?? "studio",
       kind: plan.kind,
       caption: plan.caption,
       images: [{ url: image.url, thumb: image.thumb, width: image.width, height: image.height, alt: `${work.title}, after ${work.original?.artist ?? "the original"}` }],
@@ -150,40 +147,15 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
       updatedAt: at,
     });
   }
-  for (const [index, plan] of MEMBER_POSTS.entries()) {
-    const user = collector(plan.buyer);
-    if (!user) continue;
-    const order = await orders.findOne({ buyerId: user._id, seed: true, status: "delivered" }, { sort: { deliveredAt: -1 } });
-    const work = order ? await listings.findOne({ _id: order.listingId }) : null;
-    if (!work) continue;
-    const image = work.images[0];
-    const at = new Date(now - plan.hours * HOUR);
-    postRows.push({
-      _id: stableId(`post:member:${index}`),
-      authorId: user._id,
-      author: snapshot(user),
-      kind: "finished",
-      caption: plan.caption,
-      images: [{ url: image.url, thumb: image.thumb, width: image.width, height: image.height, alt: work.title }],
-      linkedListingId: null,
-      linkedListing: null,
-      appreciationCount: 0,
-      commentCount: 0,
-      isHidden: false,
-      hiddenReason: null,
-      seed: true,
-      createdAt: at,
-      updatedAt: at,
-    });
-  }
   for (const [index, plan] of WORD_POSTS.entries()) {
-    const user = plan.by.startsWith("studio:") ? studioUsers.get(plan.by.slice(7) as Studio) : collector(plan.by);
+    const user = studioUsers.get(plan.by as Studio) ?? writer(plan.by);
     if (!user) continue;
     const at = new Date(now - plan.hours * HOUR);
     postRows.push({
       _id: stableId(`post:words:${index}`),
       authorId: user._id,
-      author: snapshot(user),
+      author: identityOf(user, plan.as ?? "self"),
+      postedAs: plan.as ?? "self",
       kind: plan.kind,
       caption: plan.caption,
       images: [],
@@ -198,7 +170,13 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
       updatedAt: at,
     });
   }
-  if (postRows.length) await posts.insertMany(postRows);
+  const finalPosts: PostDoc[] = postRows.map((post, i) => ({
+    ...post,
+    views: 30 + (parseInt(hash(String(post._id)).slice(0, 4), 16) % 220),
+    pinned: i === 4,
+    editedAt: null,
+  }));
+  if (finalPosts.length) await posts.insertMany(finalPosts);
 
   const fans = [...collectors, ...(demoUser ? [demoUser] : [])];
   const appreciationRows: AppreciationDoc[] = [];
@@ -218,7 +196,10 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
   if (appreciationRows.length) await appreciations.insertMany(appreciationRows);
 
   const commentRows: CommentDoc[] = [];
-  const asCommentAuthor = (user: UserDoc) => ({ name: user.businessName && user.role === "seller" ? user.businessName : user.name, image: user.image ?? null, isArtist: user.role === "seller" && user.sellerStatus === "approved" });
+  const asCommentAuthor = (user: UserDoc, asStudio = false) => {
+    const identity = identityOf(user, asStudio ? "studio" : "self");
+    return { name: identity.name, image: identity.image, isArtist: identity.isArtist, ...(identity.type === "studio" ? { asStudio: true } : {}) };
+  };
   postRows.slice(0, 8).forEach((post, i) => {
     const commenter = fans[(i * 3) % fans.length];
     if (!commenter || commenter._id.equals(post.authorId)) return;
@@ -226,9 +207,9 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     const top: CommentDoc = { _id: stableId(`comment:${String(post._id)}:0`), targetType: "post", targetId: post._id, authorId: commenter._id, author: asCommentAuthor(commenter), parentId: null, text: COMMENTS[i % COMMENTS.length], isHidden: false, seed: true, createdAt: at };
     commentRows.push(top);
     if (i % 2 === 0) {
-      const owner = [...studioUsers.values(), ...collectors].find((user) => user._id.equals(post.authorId));
+      const owner = [...studioUsers.values(), ...people].find((user) => user._id.equals(post.authorId));
       if (owner) {
-        commentRows.push({ _id: stableId(`comment:${String(post._id)}:1`), targetType: "post", targetId: post._id, authorId: owner._id, author: asCommentAuthor(owner), parentId: top._id, text: REPLIES[i % REPLIES.length], isHidden: false, seed: true, createdAt: new Date(at.getTime() + HOUR) });
+        commentRows.push({ _id: stableId(`comment:${String(post._id)}:1`), targetType: "post", targetId: post._id, authorId: owner._id, author: asCommentAuthor(owner, post.postedAs === "studio"), parentId: top._id, text: REPLIES[i % REPLIES.length], isHidden: false, seed: true, createdAt: new Date(at.getTime() + HOUR) });
       }
     }
   });
@@ -239,7 +220,7 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     const at = new Date(now - (i + 1) * 20 * HOUR);
     const question: CommentDoc = { _id: stableId(`comment:listing:${String(work._id)}:0`), targetType: "listing", targetId: work._id, authorId: asker._id, author: asCommentAuthor(asker), parentId: null, text: i % 2 ? "How long does delivery to Sylhet usually take?" : "Is the frame natural oak?", isHidden: false, seed: true, createdAt: at };
     commentRows.push(question);
-    if (studio) commentRows.push({ _id: stableId(`comment:listing:${String(work._id)}:1`), targetType: "listing", targetId: work._id, authorId: studio._id, author: asCommentAuthor(studio), parentId: question._id, text: REPLIES[i % 2 ? 1 : 0], isHidden: false, seed: true, createdAt: new Date(at.getTime() + 3 * HOUR) });
+    if (studio) commentRows.push({ _id: stableId(`comment:listing:${String(work._id)}:1`), targetType: "listing", targetId: work._id, authorId: studio._id, author: asCommentAuthor(studio, true), parentId: question._id, text: REPLIES[i % 2 ? 1 : 0], isHidden: false, seed: true, createdAt: new Date(at.getTime() + 3 * HOUR) });
   });
   const spammer = await users.findOne({ _id: spammerId });
   const spamTarget = postRows[1];

@@ -205,12 +205,12 @@ async function seed() {
 
   const orderCount = await seedOrders(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
   console.log(`Seeded ${orderCount} sample orders with payments and reviews.`);
-  const community = await seedCommunity(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
-  console.log(`Seeded ${community.posts} posts, ${community.comments} comments, ${community.appreciations} appreciations and ${community.follows} follows.`);
-
   const proofs = catalog.filter((work) => work.category === "drawing-and-sketch").map((work) => work.thumb);
   const inbox = await seedInbox(db, proofs, now);
   console.log(`Seeded ${inbox.applications} sample artist applications and ${inbox.messages} contact messages.`);
+  const community = await seedCommunity(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
+  console.log(`Seeded ${community.posts} posts, ${community.comments} comments, ${community.appreciations} appreciations and ${community.follows} follows.`);
+
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }
 
