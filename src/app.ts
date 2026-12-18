@@ -4,6 +4,7 @@ import { clientOrigins } from "./config/env.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { publicCache } from "./middleware/publicCache.js";
 import { analyticsRoutes } from "./module/analytics/route.js";
 import { appreciationRoutes } from "./module/appreciation/route.js";
 import { artistRoutes } from "./module/artist/route.js";
@@ -30,6 +31,7 @@ const app = express();
 app.set("trust proxy", 1);
 
 app.use(cors({ origin: clientOrigins() }));
+app.use(publicCache);
 app.use("/uploads", uploadRoutes);
 app.use(
   express.json({
