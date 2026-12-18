@@ -80,7 +80,7 @@ const TOOLS: FunctionDeclaration[] = [
   {
     name: "search_works",
     description:
-      "Search the works on offer on Khayal. Use it for every recommendation. 'mood' is a free description of the look and feeling (colours, subject, atmosphere) and is matched visually against the artworks; 'keywords' matches titles, artists and mediums. Prices are in taka. Sizes are in centimetres (1 foot is about 30 cm).",
+      "Search the available works on Khayal. Use it for every recommendation. 'mood' is a free description of the look and feeling (colours, subject, atmosphere) and is matched visually against the artworks; 'keywords' matches titles, artists and mediums. Prices are in taka. Sizes are in centimetres (1 foot is about 30 cm).",
     parameters: {
       type: Type.OBJECT,
       properties: {
