@@ -1,0 +1,153 @@
+import type { Document, Filter, ObjectId } from "mongodb";
+import { getDB } from "../../config/db.js";
+import type { CategoryDoc, ListingDoc } from "../../types/index.js";
+
+export const VECTOR_INDEX = "listing_vectors";
+export const EMBED_DIMS = 768;
+
+const listings = () => getDB().collection<ListingDoc & { embedding?: number[]; embeddingModel?: string }>("listings");
+
+const PUBLIC: Document = {
+  title: 1,
+  status: 1,
+  price: 1,
+  deliveryFee: 1,
+  images: { $slice: 1 },
+  "category.name": 1,
+  "category.slug": 1,
+  "seller.name": 1,
+  "seller.businessName": 1,
+  "seller.id": 1,
+  location: 1,
+  kind: 1,
+  edition: 1,
+  medium: 1,
+  widthCm: 1,
+  heightCm: 1,
+  framed: 1,
+  condition: 1,
+  "original.artist": 1,
+  "original.date": 1,
+  views: 1,
+};
+
+const DETAIL: Document = Object.fromEntries(Object.entries(PUBLIC).filter(([key]) => !key.startsWith("original.")));
+
+export type SearchInput = {
+  text?: string;
+  vector?: number[];
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  framed?: boolean;
+  kind?: "original" | "print";
+  location?: string;
+  minWidthCm?: number;
+  maxWidthCm?: number;
+  maxHeightCm?: number;
+  excludeId?: ObjectId;
+  limit: number;
+};
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function baseFilter(input: SearchInput): Filter<ListingDoc> {
+  const filter: Filter<ListingDoc> = { status: "approved", "seller.suspended": { $ne: true } };
+  if (input.category) filter["category.slug"] = input.category;
+  if (input.minPrice || input.maxPrice) filter.price = { ...(input.minPrice ? { $gte: input.minPrice } : {}), ...(input.maxPrice ? { $lte: input.maxPrice } : {}) };
+  if (typeof input.framed === "boolean") filter.framed = input.framed;
+  if (input.kind) filter.kind = input.kind;
+  if (input.location) filter.location = new RegExp(escape(input.location), "i");
+  if (input.minWidthCm || input.maxWidthCm) filter.widthCm = { ...(input.minWidthCm ? { $gte: input.minWidthCm } : {}), ...(input.maxWidthCm ? { $lte: input.maxWidthCm } : {}) };
+  if (input.maxHeightCm) filter.heightCm = { $lte: input.maxHeightCm };
+  if (input.excludeId) filter._id = { $ne: input.excludeId };
+  return filter;
+}
+
+async function search(input: SearchInput) {
+  const filter = baseFilter(input);
+  if (input.vector) {
+    const vectorFilter: Document = { status: "approved" };
+    if (input.category) vectorFilter["category.slug"] = input.category;
+    if (input.minPrice || input.maxPrice) vectorFilter.price = { ...(input.minPrice ? { $gte: input.minPrice } : {}), ...(input.maxPrice ? { $lte: input.maxPrice } : {}) };
+    if (typeof input.framed === "boolean") vectorFilter.framed = input.framed;
+    if (input.kind) vectorFilter.kind = input.kind;
+    try {
+      const rows = await listings()
+        .aggregate([
+          { $vectorSearch: { index: VECTOR_INDEX, path: "embedding", queryVector: input.vector, numCandidates: Math.max(120, input.limit * 15), limit: input.limit * 4, filter: vectorFilter } },
+          { $match: filter },
+          { $limit: input.limit },
+          { $project: { ...PUBLIC, images: { $slice: ["$images", 1] }, score: { $meta: "vectorSearchScore" } } },
+        ])
+        .toArray();
+      if (rows.length > 0 || !input.text) return rows;
+    } catch (error) {
+      console.warn("Vector search unavailable, using text search:", (error as Error).message.slice(0, 160));
+    }
+  }
+  if (input.text) {
+    const words = input.text.split(/\s+/).filter((word) => word.length > 2).slice(0, 6).map((word) => new RegExp(escape(word), "i"));
+    if (words.length) {
+      const textFilter = { ...filter, $or: words.flatMap((word) => [{ title: word }, { description: word }, { medium: word }, { "original.artist": word }, { "category.name": word }]) } as Filter<ListingDoc>;
+      const rows = await listings().find(textFilter, { projection: PUBLIC }).sort({ views: -1 }).limit(input.limit).toArray();
+      if (rows.length > 0) return rows;
+    }
+  }
+  return listings().find(filter, { projection: PUBLIC }).sort({ views: -1 }).limit(input.limit).toArray();
+}
+
+function findPublic(ids: ObjectId[]) {
+  return listings()
+    .find({ _id: { $in: ids }, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: PUBLIC })
+    .toArray();
+}
+
+function findDetail(id: ObjectId) {
+  return listings().findOne(
+    { _id: id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } },
+    { projection: { ...DETAIL, status: 1, description: 1, original: 1, year: 1, depthCm: 1, embedding: 1 } },
+  );
+}
+
+function listCategories() {
+  return getDB()
+    .collection<CategoryDoc>("categories")
+    .find({ isActive: true }, { projection: { name: 1, slug: 1 } })
+    .sort({ name: 1 })
+    .toArray();
+}
+
+function needsEmbedding(limit: number) {
+  return listings()
+    .find({ status: { $in: ["approved", "sold"] }, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: `gemini-embedding-2/${EMBED_DIMS}` } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
+    .limit(limit)
+    .toArray();
+}
+
+function saveEmbedding(id: ObjectId, embedding: number[]) {
+  return listings().updateOne({ _id: id }, { $set: { embedding, embeddingModel: `gemini-embedding-2/${EMBED_DIMS}` } });
+}
+
+async function ensureVectorIndex() {
+  const collection = listings();
+  const existing = await collection.listSearchIndexes(VECTOR_INDEX).toArray();
+  if (existing.length) return String((existing[0] as { status?: string }).status ?? "READY");
+  await collection.createSearchIndex({
+    name: VECTOR_INDEX,
+    type: "vectorSearch",
+    definition: {
+      fields: [
+        { type: "vector", path: "embedding", numDimensions: EMBED_DIMS, similarity: "cosine" },
+        { type: "filter", path: "status" },
+        { type: "filter", path: "price" },
+        { type: "filter", path: "category.slug" },
+        { type: "filter", path: "framed" },
+        { type: "filter", path: "kind" },
+      ],
+    },
+  });
+  return "BUILDING";
+}
+
+export const rubaiModel = { search, findPublic, findDetail, listCategories, needsEmbedding, saveEmbedding, ensureVectorIndex };
