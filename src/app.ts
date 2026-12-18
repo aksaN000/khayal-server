@@ -6,6 +6,7 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { artistRoutes } from "./module/artist/route.js";
 import { categoryRoutes } from "./module/category/route.js";
+import { contactRoutes } from "./module/contact/route.js";
 import { listingRoutes } from "./module/listing/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
 import { wishlistRoutes } from "./module/wishlist/route.js";
@@ -24,6 +25,7 @@ app.get("/", (_req, res) => {
 app.use(databaseMiddleware);
 app.use("/artists", artistRoutes);
 app.use("/categories", categoryRoutes);
+app.use("/contact", contactRoutes);
 app.use("/listings", listingRoutes);
 app.use("/wishlist", wishlistRoutes);
 
