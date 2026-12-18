@@ -1,0 +1,25 @@
+import cors from "cors";
+import express from "express";
+import { clientOrigins } from "./config/env.js";
+import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import { notFound } from "./middleware/notFound.js";
+import { uploadRoutes } from "./module/upload/route.js";
+
+const app = express();
+app.set("trust proxy", 1);
+
+app.use(cors({ origin: clientOrigins() }));
+app.use("/uploads", uploadRoutes);
+app.use(express.json({ limit: "200kb" }));
+
+app.get("/", (_req, res) => {
+  res.json({ success: true, message: "Khayal API is running", data: null });
+});
+
+app.use(databaseMiddleware);
+
+app.use(notFound);
+app.use(errorHandler);
+
+export default app;

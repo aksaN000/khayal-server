@@ -1,7 +1,8 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { clientUrl } from "../config.js";
-import { toObjectId, users } from "../db.js";
-import { type AuthUser, ROLES, type Role, SELLER_STATUSES, type SellerStatus } from "../types.js";
+import { clientUrl } from "../config/env.js";
+import { getDB } from "../config/db.js";
+import { toObjectId } from "./objectId.js";
+import { type AuthUser, ROLES, type Role, SELLER_STATUSES, type SellerStatus, type UserDoc } from "../types/index.js";
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 
@@ -33,7 +34,7 @@ export async function userFromToken(token: string | undefined | null): Promise<A
   }
 
   const id = toObjectId(userId);
-  const user = id ? await (await users()).findOne({ _id: id }) : null;
+  const user = id ? await getDB().collection<UserDoc>("user").findOne({ _id: id }) : null;
   if (!user) throw new AuthError(401, "Your account was not found, please log in again");
   if (user.isBanned) throw new AuthError(403, "Your account has been suspended. Contact support for help");
 

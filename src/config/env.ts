@@ -8,3 +8,10 @@ export function clientOrigins() {
 export function clientUrl() {
   return clientOrigins()[0];
 }
+
+export const env = {
+  port: Number(process.env.PORT ?? 5000),
+  imgbbKey: () => process.env.IMGBB_API_KEY ?? "",
+  geminiKey: () => process.env.GEMINI_API_KEY ?? "",
+  isVercel: Boolean(process.env.VERCEL),
+};
