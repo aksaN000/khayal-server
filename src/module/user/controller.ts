@@ -25,6 +25,7 @@ async function updateMe(req: Request, res: Response) {
   const user = await userModel.updateById(toObjectId(req.user!.id)!, changes);
   if (!user) throw new AppError(404, "Your account was not found");
   if (user.role === "seller") await userModel.syncSellerSnapshot(user);
+  await userModel.syncCommunity(user);
   sendResponse(res, { message: "Your profile was saved", data: user });
 }
 
@@ -56,11 +57,7 @@ async function setBan(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid user id");
   if (req.params.id === req.user!.id) throw new AppError(400, "You cannot suspend your own account");
-  const target = await userModel.findById(id);
-  if (!target) throw new AppError(404, "User not found");
-  if (target.role === "admin") throw new AppError(403, "Admin accounts cannot be suspended here");
-  const user = await userModel.updateById(id, { isBanned: req.body.isBanned });
-  if (user?.role === "seller") await userModel.syncSellerSnapshot(user);
+  const user = await userModel.setBanned(id, req.body.isBanned);
   sendResponse(res, { message: req.body.isBanned ? "The account is suspended and its works are hidden" : "The account is active again", data: user });
 }
 
@@ -75,4 +72,31 @@ async function promoteToSeller(req: Request, res: Response) {
   sendResponse(res, { message: `${target.name} is now a verified artist`, data: user });
 }
 
-export const userController = { getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };
+async function getPublicProfile(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid user id");
+  const user = await userModel.findById(id);
+  if (!user || user.isBanned || user.role === "admin") throw new AppError(404, "This person could not be found");
+  const isArtist = user.role === "seller" && user.sellerStatus === "approved";
+  const following = req.user ? await userModel.isFollowing(toObjectId(req.user.id)!, id) : false;
+  sendResponse(res, {
+    message: "Profile retrieved",
+    data: {
+      _id: String(user._id),
+      name: user.name,
+      image: user.image ?? null,
+      coverImage: user.coverImage ?? null,
+      bio: user.bio ?? null,
+      city: user.city ?? null,
+      isArtist,
+      businessName: isArtist ? (user.businessName ?? null) : null,
+      followerCount: user.followerCount ?? 0,
+      followingCount: user.followingCount ?? 0,
+      createdAt: user.createdAt,
+      following,
+    },
+  });
+}
+
+export const userController = {
+  getPublicProfile, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };
