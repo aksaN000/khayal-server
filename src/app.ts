@@ -7,6 +7,7 @@ import { notFound } from "./middleware/notFound.js";
 import { categoryRoutes } from "./module/category/route.js";
 import { listingRoutes } from "./module/listing/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
+import { wishlistRoutes } from "./module/wishlist/route.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -22,6 +23,7 @@ app.get("/", (_req, res) => {
 app.use(databaseMiddleware);
 app.use("/categories", categoryRoutes);
 app.use("/listings", listingRoutes);
+app.use("/wishlist", wishlistRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
