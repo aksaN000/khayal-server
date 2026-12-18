@@ -65,7 +65,6 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     comments.deleteMany({ targetType: "post", targetId: { $in: seededPosts.map((p) => p._id) } }),
   ]);
 
-  await users.updateOne({ email: "shuvo.collector@sample.khayal.art" }, { $set: { makesArt: true } });
   const people = await users.find({ $or: [{ email: /\.(collector|applicant)@sample\.khayal\.art$/ }, { email: { $in: ["demo.user@khayal.art", "demo.artist@khayal.art"] } }] }).toArray();
   const byEmail = (email: string) => people.find((person) => person.email === email);
   const writer = (key: string) => byEmail(`${key}.collector@sample.khayal.art`) ?? byEmail(`${key}.applicant@sample.khayal.art`);

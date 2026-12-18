@@ -10,9 +10,10 @@ const stableId = (value: string) => new ObjectId(createHash("sha256").update(val
 
 type SampleApplicant = {
   key: string;
+  type: "verify" | "shop";
   name: string;
   city: string;
-  businessName: string;
+  businessName: string | null;
   businessDescription: string;
   portfolioUrl: string | null;
   status: "pending" | "rejected";
@@ -22,7 +23,20 @@ type SampleApplicant = {
 
 const APPLICANTS: SampleApplicant[] = [
   {
+    key: "farhana",
+    type: "verify",
+    name: "Farhana Akter",
+    city: "Barishal",
+    businessName: null,
+    businessDescription:
+      "I teach at a girls' school and draw on weekends: river boats, the Sunday market, my students bent over their slates. Ink and a little watercolour. I do not want to sell, I only want people to know the drawings I share are my own.",
+    portfolioUrl: null,
+    status: "pending",
+    daysAgo: 2,
+  },
+  {
     key: "mitu",
+    type: "shop",
     name: "Mitu Sarkar",
     city: "Khulna",
     businessName: "Golpata Ink",
@@ -34,6 +48,7 @@ const APPLICANTS: SampleApplicant[] = [
   },
   {
     key: "arif",
+    type: "shop",
     name: "Arif Hossain",
     city: "Sylhet",
     businessName: "Tea Garden Watercolours",
@@ -45,6 +60,7 @@ const APPLICANTS: SampleApplicant[] = [
   },
   {
     key: "rafi",
+    type: "shop",
     name: "Rafi Ahmed",
     city: "Dhaka",
     businessName: "Rafi Prints",
@@ -109,7 +125,9 @@ export async function seedInbox(db: Db, proofImages: string[], now: number) {
           city: sample.city,
           image: null,
           role: "user",
-          sellerStatus: sample.status,
+          sellerStatus: sample.type === "shop" ? sample.status : null,
+          makesArt: true,
+          bio: sample.businessDescription,
           businessName: null,
           isBanned: false,
           seed: true,
@@ -124,6 +142,7 @@ export async function seedInbox(db: Db, proofImages: string[], now: number) {
       {
         $set: {
           userId,
+          type: sample.type,
           applicant: { name: sample.name, email, image: null },
           businessName: sample.businessName,
           businessDescription: sample.businessDescription,
@@ -134,6 +153,37 @@ export async function seedInbox(db: Db, proofImages: string[], now: number) {
           rejectionReason: sample.rejectionReason ?? null,
           reviewedBy: null,
           reviewedAt: sample.status === "rejected" ? new Date(createdAt.getTime() + DAY) : null,
+          seed: true,
+          createdAt,
+        },
+      },
+      { upsert: true },
+    );
+  }
+
+  const hobbyist = await users.findOne({ email: "shuvo.collector@sample.khayal.art" });
+  if (hobbyist) {
+    const createdAt = new Date(now - 12 * DAY);
+    await users.updateOne(
+      { _id: hobbyist._id },
+      { $set: { makesArt: true, artistVerified: true, bio: "Pencil and ink, mostly on the bus home from work. I draw for the joy of it, not to sell." } },
+    );
+    await applications.updateOne(
+      { _id: stableId("application:shuvo") },
+      {
+        $set: {
+          userId: hobbyist._id,
+          type: "verify",
+          applicant: { name: hobbyist.name, email: hobbyist.email, image: hobbyist.image ?? null },
+          businessName: null,
+          businessDescription: "Sketchbook drawings of the tea hills and rainy streets around Sylhet. Pencil and ink, mostly done on the bus home from work. Not for sale, only for sharing.",
+          nidOrDocument: "Sample, ends 7730",
+          authorshipProof: proofImages.slice(8, 10),
+          portfolioUrl: null,
+          status: "approved",
+          rejectionReason: null,
+          reviewedBy: null,
+          reviewedAt: new Date(createdAt.getTime() + DAY),
           seed: true,
           createdAt,
         },

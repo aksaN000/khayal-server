@@ -5,6 +5,7 @@ export type SeedStudio = {
   businessName: string;
   city: string;
   bio: string;
+  ownerBio?: string;
   categories: string[];
 };
 
@@ -40,6 +41,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
     businessName: "Rong Atelier",
     city: "Rajshahi",
     bio: "Calligraphy, pattern and drawing. We print the quiet arts of the page, from Persian verse to pencil studies.",
+    ownerBio: "I learned calligraphy from my grandfather in Rajshahi and still practise every morning before the studio opens. Reed pens, black ink and a great deal of spoiled paper.",
     categories: ["calligraphy", "pattern-and-tiles", "drawing-and-sketch"],
   },
 ];

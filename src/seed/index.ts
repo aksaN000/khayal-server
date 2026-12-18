@@ -98,7 +98,7 @@ async function seed() {
       sellerStatus: "approved" as const,
       businessName: studio.businessName,
       businessDescription: studio.bio,
-      bio: studio.bio,
+      bio: studio.ownerBio ?? studio.bio,
       city: studio.city,
       isBanned: false,
       seed: true,
