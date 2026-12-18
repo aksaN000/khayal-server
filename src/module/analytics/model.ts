@@ -209,7 +209,7 @@ async function adminOverview(range: Range) {
 
 async function sellerOverview(sellerId: ObjectId, range: Range) {
   const db = getDB();
-  const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events, problems] = await Promise.all([
+  const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events, problems, collected] = await Promise.all([
     metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range),
     metric("orders", { sellerId, paymentStatus: "paid" }, "$sellerEarning", range),
     metric("listings", { sellerId }, 1, range),
@@ -221,7 +221,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
       .collection("listings")
       .aggregate([
         { $match: { sellerId } },
-        { $group: { _id: null, views: { $sum: "$views" }, sold: { $sum: { $cond: [{ $eq: ["$kind", "print"] }, { $max: [0, { $subtract: [{ $ifNull: ["$editionSize", 0] }, { $ifNull: ["$stock", 0] }] }] }, { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] }] } }, value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } } } },
+        { $group: { _id: null, views: { $sum: "$views" }, value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } } } },
       ])
       .toArray(),
     db
@@ -244,6 +244,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
     db.collection("listings").countDocuments({ sellerId, status: "rejected" }),
     activity(sellerId),
     db.collection("orders").countDocuments({ sellerId, ...OPEN_PROBLEM, "problem.artistReply": null }),
+    db.collection("orders").countDocuments({ sellerId, status: { $in: ["confirmed", "shipped", "delivered"] } }),
   ]);
   const { keys, unit } = bucketKeys(range);
   const live = listingStatus.find((row) => row.status === "approved")?.n ?? 0;
@@ -264,7 +265,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
       earnings: { ...earnings, series: fill(earnings.series, keys) },
       works: { ...works, series: fill(works.series, keys) },
     },
-    totals: { views: totals[0]?.views ?? 0, sold: totals[0]?.sold ?? 0, liveValue: totals[0]?.value ?? 0, live },
+    totals: { views: totals[0]?.views ?? 0, sold: collected, liveValue: totals[0]?.value ?? 0, live },
     attention: { toShip, rejected, problems, pending: listingStatus.find((row) => row.status === "pending")?.n ?? 0 },
     listingStatus,
     topWorks,

@@ -1,0 +1,33 @@
+import type { Request, Response } from "express";
+import { env } from "../../config/env.js";
+import { AppError } from "../../utils/AppError.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { runProtection } from "../order/service.js";
+import { rubaiModel } from "../rubai/model.js";
+import { embedListing } from "../rubai/service.js";
+import { maintenanceModel } from "./model.js";
+
+async function embedMissing(limit: number) {
+  let done = 0;
+  for (const work of await rubaiModel.needsEmbedding(limit)) {
+    const url = work.images[0]?.thumb ?? work.images[0]?.url;
+    if (!url) continue;
+    try {
+      if (await embedListing(work._id, url)) done++;
+    } catch (error) {
+      console.warn("Daily embed skipped a work:", (error as Error).message.slice(0, 120));
+    }
+  }
+  return done;
+}
+
+async function daily(req: Request, res: Response) {
+  const secret = env.cronSecret();
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new AppError(401, "Not allowed");
+  const shiftedHours = await maintenanceModel.shiftSampleDates(new Date());
+  const protection = await runProtection(true);
+  const embedded = await embedMissing(5);
+  sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded } });
+}
+
+export const maintenanceController = { daily };
