@@ -73,7 +73,7 @@ export type CategoryDoc = {
 export const LISTING_KINDS = ["original", "print"] as const;
 export type ListingKind = (typeof LISTING_KINDS)[number];
 
-export type ListingImage = { url: string; thumb?: string; width?: number; height?: number; alt?: string };
+export type ListingImage = { url: string; thumb?: string; zoom?: string; width?: number; height?: number; alt?: string };
 
 export type OriginalCredit = {
   artist: string;

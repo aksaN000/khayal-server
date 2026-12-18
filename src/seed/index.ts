@@ -22,6 +22,7 @@ type CatalogWork = {
   category: string;
   image: string;
   thumb: string;
+  zoom?: string;
   width: number;
   height: number;
   tags: string[];
@@ -158,7 +159,7 @@ async function seed() {
         $set: {
           title: work.title,
           description: describe(work, framed, edition, size),
-          images: [{ url: work.image, thumb: work.thumb, width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
+          images: [{ url: work.image, thumb: work.thumb, ...(work.zoom ? { zoom: work.zoom } : {}), width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
           price: priceFor(work, framed, longSide),
           categoryId: categoryIds.get(work.category)!,
           category: { name: category.name, slug: category.slug },

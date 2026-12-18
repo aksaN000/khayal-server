@@ -8,6 +8,7 @@ const year = new Date().getFullYear();
 const imageSchema = z.object({
   url: z.url("Each image needs a valid link"),
   thumb: z.url().optional(),
+  zoom: z.url().optional(),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
   alt: z.string().trim().max(200).optional(),
