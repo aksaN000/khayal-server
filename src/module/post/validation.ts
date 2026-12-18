@@ -10,12 +10,17 @@ const image = z.object({
   alt: z.string().trim().max(200).optional(),
 });
 
-export const createPostSchema = z.object({
-  kind: z.enum(POST_KINDS, { error: "Choose what you are sharing" }).default("finished"),
-  caption: z.string({ error: "Write a few words" }).trim().min(2, "Write a few words").max(1000, "Keep the caption under 1000 characters"),
-  images: z.array(image).min(1, "Add at least one photo").max(6, "You can add up to 6 photos"),
-  linkedListingId: z.string().regex(/^[a-f\d]{24}$/i, "Choose one of your works").nullable().optional(),
-});
+export const createPostSchema = z
+  .object({
+    kind: z.enum(POST_KINDS, { error: "Choose what you are sharing" }).default("thought"),
+    caption: z.string({ error: "Write a few words" }).trim().min(2, "Write a few words").max(1000, "Keep the caption under 1000 characters"),
+    images: z.array(image).max(6, "You can add up to 6 photos").default([]),
+    linkedListingId: z.string().regex(/^[a-f\d]{24}$/i, "Choose one of your works").nullable().optional(),
+  })
+  .refine((value) => value.images.length > 0 || value.caption.length >= 10, {
+    message: "A post without photos needs at least 10 characters",
+    path: ["caption"],
+  });
 
 export const updatePostSchema = z.object({
   caption: z.string().trim().min(2, "Write a few words").max(1000, "Keep the caption under 1000 characters"),
