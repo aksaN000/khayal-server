@@ -17,7 +17,8 @@ try {
   const T = { seller: await token(E.seller), user: await token(E.user) };
 
   const shows = await ask("Which online shows can I see right now on Khayal?");
-  check("knows the shows on view", shows.status === 200 && /rivers run/i.test(shows.body.data.reply), shows.body.data?.reply);
+  check("no markdown links", !/\]\(\//.test(shows.body.data.reply), shows.body.data.reply);
+  check("knows the shows on view", shows.status === 200 && /rivers run|\/shows\/where-rivers-run/i.test(shows.body.data.reply), shows.body.data?.reply);
   const people = await ask("I love watercolour. Which artists should I follow?");
   check("finds real artists", people.status === 200 && /nadia/i.test(people.body.data.reply), people.body.data?.reply);
   const privacy = await ask("How do I stop strangers from seeing who I follow?");
