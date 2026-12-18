@@ -9,25 +9,25 @@ const stableId = (value: string) => new ObjectId(hash(value).slice(0, 24));
 
 type Studio = "rong" | "nodi" | "shilpa" | "alo";
 
-const STUDIO_POSTS: { studio: Studio; as?: "self"; kind: PostDoc["kind"]; hours: number; caption: string; category: string; link?: boolean; framed?: boolean }[] = [
+const STUDIO_POSTS: { studio: Studio; as?: "self"; kind: PostDoc["kind"]; custom?: string; hours: number; caption: string; category: string; link?: boolean; framed?: boolean }[] = [
   { studio: "rong", kind: "process", hours: 5, category: "calligraphy", link: true, caption: "Proofing a new calligraphy edition today. The gold in the border kept printing too warm, so we made three proofs before it matched the museum scan. Edition of 25, numbered by hand." },
   { studio: "shilpa", kind: "finished", hours: 19, category: "woodblock-prints", link: true, caption: "Fresh from the printer: a woodblock edition on heavy cotton paper. The blues came out exactly as deep as the original. Each one is checked under daylight before it is signed." },
-  { studio: "alo", kind: "process", hours: 30, category: "landscapes", framed: true, caption: "Cutting mats for this week's framed prints. A wider mat gives a small landscape room to breathe, so we leave at least 6 cm on every side." },
+  { studio: "alo", kind: "other", custom: "studio life", hours: 30, category: "landscapes", framed: true, caption: "Cutting mats for this week's framed prints. A wider mat gives a small landscape room to breathe, so we leave at least 6 cm on every side." },
   { studio: "nodi", kind: "thought", hours: 44, category: "maps-and-charts", caption: "Why we only print from public-domain museum scans: the originals belong to everyone, and the museums share them freely. Our work is the care in between: cleaning the scan, matching colour, choosing paper." },
   { studio: "rong", kind: "finished", hours: 70, category: "calligraphy", link: true, caption: "A quiet one for a reading corner. Ink on paper, centuries old, now printed on cotton rag so it can live on a wall in Rajshahi." },
-  { studio: "nodi", kind: "process", hours: 96, category: "textile-art", caption: "Packing day. Corner guards, two layers of board, a handwritten note, and a photo of the parcel for the buyer before it leaves with the courier." },
+  { studio: "nodi", kind: "other", custom: "studio life", hours: 96, category: "textile-art", caption: "Packing day. Corner guards, two layers of board, a handwritten note, and a photo of the parcel for the buyer before it leaves with the courier." },
   { studio: "nodi", kind: "finished", hours: 130, category: "rivers-and-boats", link: true, framed: true, caption: "Light on water never gets old. This river scene is one of our favourites from the new batch, framed in natural wood." },
   { studio: "shilpa", kind: "visit", hours: 170, category: "botanical", caption: "Spent the afternoon reading about how botanical artists worked from living specimens. Every leaf in prints like this one was drawn from life, often over many days." },
-  { studio: "rong", as: "self", kind: "sketch", hours: 210, category: "drawing-and-sketch", caption: "Testing paper for a charcoal-study edition. The smoother sheet kept the faint grey lines, so that is the one I will use." },
+  { studio: "rong", as: "self", kind: "other", custom: "material test", hours: 210, category: "drawing-and-sketch", caption: "Testing paper for a charcoal-study edition. The smoother sheet kept the faint grey lines, so that is the one I will use." },
   { studio: "alo", kind: "thought", hours: 300, category: "still-life", caption: "A reminder that a print never replaces the original. It lets a work you love live with you, and points back to the museum that keeps it safe." },
 ];
 
-const WORD_POSTS: { by: string; as?: "studio"; kind: PostDoc["kind"]; hours: number; caption: string }[] = [
+const WORD_POSTS: { by: string; as?: "studio"; kind: PostDoc["kind"]; custom?: string; hours: number; caption: string }[] = [
   { by: "mitu", kind: "visit", hours: 12, caption: "Went to a small group show in Khulna this evening. A row of tiny rain studies in watercolour, each the size of a postcard. I stood in front of them far longer than I expected." },
   { by: "rong", kind: "thought", hours: 36, caption: "Question for the people who collect calligraphy: do you hang it at eye level like a painting, or a little higher so it reads like a line of text? I keep going back and forth." },
   { by: "shuvo", kind: "thought", hours: 58, caption: "Rainy afternoon, sketchbook open, nothing good coming out. Some days the practice is just showing up." },
   { by: "arif", kind: "process", hours: 110, caption: "Painted on site in Srimangal this morning. The mist lifted halfway through and every green in the box changed with it. Some days the light finishes the painting for you." },
-  { by: "rong", as: "studio", kind: "thought", hours: 190, caption: "Thank you to everyone who has asked how our prints are made. We will share one proof day every month here: the scan, the colour check and the paper choice." },
+  { by: "rong", as: "studio", kind: "other", custom: "studio life", hours: 190, caption: "Thank you to everyone who has asked how our prints are made. We will share one proof day every month here: the scan, the colour check and the paper choice." },
 ];
 
 const COMMENTS = [
@@ -143,6 +143,7 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
       author: identityOf(user, plan.as ?? "studio"),
       postedAs: plan.as ?? "studio",
       kind: plan.kind,
+      customKind: plan.custom ?? null,
       caption: plan.caption,
       images: [{ url: image.url, thumb: image.thumb, width: image.width, height: image.height, alt: `${work.title}, after ${work.original?.artist ?? "the original"}` }],
       linkedListingId: plan.link ? work._id : null,
@@ -166,6 +167,7 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
       author: identityOf(user, plan.as ?? "self"),
       postedAs: plan.as ?? "self",
       kind: plan.kind,
+      customKind: plan.custom ?? null,
       caption: plan.caption,
       images: [],
       linkedListingId: null,

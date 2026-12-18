@@ -111,7 +111,7 @@ async function seed() {
       await users.updateOne(
         { _id: id },
         {
-          $set: { ...studioFields, name: studio.name, email: `${studio.key}.studio@sample.khayal.art` },
+          $set: { ...studioFields, name: studio.ownerName ?? studio.name, email: `${studio.key}.studio@sample.khayal.art` },
           $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
         },
         { upsert: true },

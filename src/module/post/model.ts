@@ -48,10 +48,10 @@ async function remove(id: ObjectId) {
   ]);
 }
 
-export type PostFilter = { kind?: PostDoc["kind"]; from?: "artist" | "studio"; as?: "self" | "studio"; exclude?: ObjectId[] };
+export type PostFilter = { kind?: PostDoc["kind"]; custom?: string; from?: "artist" | "studio"; as?: "self" | "studio"; exclude?: ObjectId[] };
 
 const extra = (f: PostFilter = {}): Filter<PostDoc> => ({
-  ...(f.kind ? { kind: f.kind } : {}),
+  ...(f.custom ? { kind: "other" as const, customKind: f.custom } : f.kind ? { kind: f.kind } : {}),
   ...(f.from ? { "author.type": f.from } : {}),
   ...(f.exclude?.length ? { authorId: { $nin: f.exclude } } : {}),
   ...(f.as === "studio" ? { postedAs: "studio" } : f.as === "self" ? { postedAs: { $ne: "studio" } } : {}),
@@ -76,7 +76,7 @@ function worksBefore(sellerIds: ObjectId[], before: Date | undefined, limit: num
 }
 
 function popular(skip: number, limit: number, f: PostFilter = {}) {
-  const since = new Date(Date.now() - (f.kind || f.from ? 3650 : 120) * 24 * 3600 * 1000);
+  const since = new Date(Date.now() - (f.kind || f.custom || f.from ? 3650 : 120) * 24 * 3600 * 1000);
   return posts()
     .aggregate<PostDoc>([
       { $match: { ...VISIBLE, ...extra(f), createdAt: { $gte: since } } },
@@ -137,4 +137,18 @@ function refreshAuthor(user: UserDoc) {
   ]);
 }
 
-export const postModel = { addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };
+function customKinds(q: string | undefined, limit: number) {
+  const escaped = q ? q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
+  return posts()
+    .aggregate<{ label: string; n: number }>([
+      { $match: { ...VISIBLE, kind: "other", customKind: escaped ? { $regex: escaped } : { $type: "string" } } },
+      { $group: { _id: "$customKind", n: { $sum: 1 } } },
+      ...(q ? [] : [{ $match: { n: { $gte: 3 } } }]),
+      { $sort: { n: -1, _id: 1 } },
+      { $limit: limit },
+      { $project: { _id: 0, label: "$_id", n: 1 } },
+    ])
+    .toArray();
+}
+
+export const postModel = { customKinds, addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };

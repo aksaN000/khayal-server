@@ -8,7 +8,7 @@ import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { followModel } from "../follow/model.js";
 import { authorSnapshot, postModel } from "./model.js";
-import { feedQuerySchema } from "./validation.js";
+import { feedQuerySchema, kindsQuery } from "./validation.js";
 
 async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
   const ids = rows.map((row) => row._id);
@@ -72,6 +72,7 @@ async function createPost(req: Request, res: Response) {
     author,
     postedAs: author.type === "studio" ? "studio" : "self",
     kind: req.body.kind,
+    customKind: req.body.kind === "other" ? req.body.customKind : null,
     caption: req.body.caption,
     images: req.body.images,
     linkedListingId: linkedListing ? linkedListingId : null,
@@ -147,23 +148,23 @@ async function getFeed(req: Request, res: Response) {
     const empty = { items: [], meta: { page: 1, limit: query.limit, total: 0, totalPages: 1 } };
     if (blocks.some((id) => id.equals(author))) return sendResponse(res, { message: "Posts retrieved", data: empty });
     const owner = viewer ? viewer.equals(author) : false;
-    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from, as: query.as }, owner);
+    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, custom: query.custom, from: query.from, as: query.as }, owner);
     const items = (await decorate(rows, viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Posts retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
     return;
   }
 
   if (query.tab === "discover" || !viewer) {
-    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, from: query.from, exclude: blocks });
+    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, custom: query.custom, from: query.from, exclude: blocks });
     const items = (await decorate(rows.slice(0, query.limit), viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Discover", data: { items, nextPage: rows.length > query.limit ? query.page + 1 : null } });
     return;
   }
 
   const followed = await followModel.followingIds(viewer);
-  const filtered = Boolean(query.kind || query.from);
+  const filtered = Boolean(query.kind || query.custom || query.from);
   const [rows, works] = await Promise.all([
-    postModel.postsBefore([...followed, viewer], query.before, query.limit + 1, { kind: query.kind, from: query.from }),
+    postModel.postsBefore([...followed, viewer], query.before, query.limit + 1, { kind: query.kind, custom: query.custom, from: query.from }),
     filtered ? Promise.resolve([]) : postModel.worksBefore(followed, query.before, query.limit + 1),
   ]);
   const [posts, workLikes] = await Promise.all([decorate(rows, viewer), postModel.appreciatedBy(viewer, "listing", works.map((work) => work._id))]);
@@ -179,4 +180,9 @@ async function getFeed(req: Request, res: Response) {
   });
 }
 
-export const postController = { createPost, updatePost, pinPost, deletePost, getPost, getFeed };
+async function getKinds(req: Request, res: Response) {
+  const { q } = kindsQuery.parse(req.query);
+  sendResponse(res, { message: q ? "Matching kinds" : "Popular kinds", data: await postModel.customKinds(q, 8) });
+}
+
+export const postController = { getKinds, createPost, updatePost, pinPost, deletePost, getPost, getFeed };

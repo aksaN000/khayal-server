@@ -6,6 +6,7 @@ import { createPostSchema, updatePostSchema } from "./validation.js";
 
 const router = Router();
 
+router.get("/kinds", postController.getKinds);
 router.get("/feed", optionalUser, postController.getFeed);
 router.post("/", verifyToken, validateRequest(createPostSchema), postController.createPost);
 router.get("/:id", optionalUser, postController.getPost);

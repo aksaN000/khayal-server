@@ -268,7 +268,7 @@ export type NotificationDoc = {
   createdAt: Date;
 };
 
-export const POST_KINDS = ["process", "sketch", "finished", "visit", "thought"] as const;
+export const POST_KINDS = ["post", "process", "sketch", "finished", "visit", "thought", "other"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
 export type AuthorType = "artist" | "studio" | "member";
@@ -282,6 +282,7 @@ export type PostDoc = {
   authorId: ObjectId;
   author: AuthorSnapshot;
   kind: PostKind;
+  customKind?: string | null;
   caption: string;
   images: PostImage[];
   postedAs: "self" | "studio";
