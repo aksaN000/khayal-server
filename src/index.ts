@@ -3,11 +3,13 @@ import cors from "cors";
 import express from "express";
 import { clientOrigins } from "./config.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
+import uploadsRouter from "./routes/uploads.js";
 
 const app = express();
 app.set("trust proxy", 1);
 
 app.use(cors({ origin: clientOrigins() }));
+app.use("/uploads", express.json({ limit: "7mb" }), uploadsRouter);
 app.use(express.json({ limit: "200kb" }));
 
 app.get("/", (_req, res) => {
