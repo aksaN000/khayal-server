@@ -342,3 +342,20 @@ export type ReportDoc = {
   seed?: boolean;
   createdAt: Date;
 };
+
+export type ShowDoc = {
+  _id: ObjectId;
+  slug: string;
+  title: string;
+  subtitle: string;
+  statement: string;
+  curator: string;
+  cover: { url: string; thumb?: string } | null;
+  workIds: ObjectId[];
+  opensAt: Date;
+  closesAt: Date | null;
+  published: boolean;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
