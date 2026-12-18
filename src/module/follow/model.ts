@@ -99,7 +99,7 @@ async function tasteSignals(viewer: ObjectId) {
   ]);
   const postIds = [...appreciated, ...comments].filter((row) => row.targetType === "post").map((row) => row.targetId as ObjectId);
   const posts = postIds.length
-    ? await db.collection("posts").find({ _id: { $in: postIds } }, { projection: { authorId: 1, linkedListingId: 1 } }).toArray()
+    ? await db.collection("posts").find({ _id: { $in: postIds } }, { projection: { authorId: 1, linkedListingId: 1, kind: 1, customKind: 1 } }).toArray()
     : [];
   const listingTouches = [...appreciated, ...comments].filter((row) => row.targetType === "listing").map((row) => row.targetId as ObjectId);
   const touchedListings = listingTouches.length ? await db.collection("listings").find({ _id: { $in: listingTouches } }, { projection: { sellerId: 1 } }).toArray() : [];
@@ -111,6 +111,7 @@ async function tasteSignals(viewer: ObjectId) {
       ...posts.filter((post) => post.linkedListingId).map((post) => ({ id: post.linkedListingId as ObjectId, weight: 1 })),
     ],
     touchedPeople: [...posts.map((post) => post.authorId as ObjectId), ...touchedListings.map((row) => row.sellerId as ObjectId)],
+    kinds: posts.map((post) => (post.kind === "other" && post.customKind ? `other:${post.customKind}` : String(post.kind))).filter((kind) => kind !== "post"),
   };
 }
 

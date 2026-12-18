@@ -43,21 +43,16 @@ async function popular(viewer: ObjectId | null, exclude: ObjectId[], limit: numb
   }));
 }
 
-export async function suggestFor(viewer: ObjectId | null, limit: number): Promise<Suggestion[]> {
-  if (!viewer) return popular(null, [], limit);
-  const [following, blocks, me] = await Promise.all([followModel.followingIds(viewer), blockSet(viewer), followModel.preferences(viewer)]);
-  const exclude = [viewer, ...following, ...blocks];
-  const skip = new Set(exclude.map(String));
-  if (me?.personalize === false) return popular(viewer, exclude, limit);
+export type TasteProfile = { people: Map<string, Candidate>; kinds: Map<string, number> };
 
-  const candidates = new Map<string, Candidate>();
+export async function tasteProfile(viewer: ObjectId, following: ObjectId[]): Promise<TasteProfile> {
+  const people = new Map<string, Candidate>();
   const add = (id: ObjectId | string, weight: number, text: string) => {
     const key = String(id);
-    if (skip.has(key)) return;
-    const entry = candidates.get(key) ?? { score: 0, reasons: [] };
+    const entry = people.get(key) ?? { score: 0, reasons: [] };
     entry.score += weight;
     entry.reasons.push({ weight, text });
-    candidates.set(key, entry);
+    people.set(key, entry);
   };
 
   const signals = await followModel.tasteSignals(viewer);
@@ -92,6 +87,23 @@ export async function suggestFor(viewer: ObjectId | null, limit: number): Promis
     add(row._id, 1.5 * Math.min(row.n, 4), row.n > 1 ? `Followed by ${first} and ${row.n - 1} other${row.n === 2 ? "" : "s"} you follow` : `Followed by ${first}`);
   }
 
+  const kinds = new Map<string, number>();
+  for (const kind of signals.kinds) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+  return { people, kinds };
+}
+
+export const topReason = (entry: Candidate) => [...entry.reasons].sort((a, b) => b.weight - a.weight)[0].text;
+
+export async function suggestFor(viewer: ObjectId | null, limit: number): Promise<Suggestion[]> {
+  if (!viewer) return popular(null, [], limit);
+  const [following, blocks, me] = await Promise.all([followModel.followingIds(viewer), blockSet(viewer), followModel.preferences(viewer)]);
+  const exclude = [viewer, ...following, ...blocks];
+  const skip = new Set(exclude.map(String));
+  if (me?.personalize === false) return popular(viewer, exclude, limit);
+
+  const { people } = await tasteProfile(viewer, following);
+  const candidates = new Map([...people].filter(([key]) => !skip.has(key)));
+
   const ids = [...candidates.keys()];
   const cards = ids.length ? await followModel.candidateCards(ids.map((key) => new ObjectId(key))) : [];
   const works = await followModel.approvedWorksBySeller(cards.map((card) => card._id));
@@ -101,7 +113,7 @@ export async function suggestFor(viewer: ObjectId | null, limit: number): Promis
       const entry = candidates.get(String(card._id))!;
       const verified = isVerifiedArtist(card);
       const score = entry.score + (verified ? 0.5 : 0) + Math.log10(1 + (card.followerCount ?? 0)) * 0.3;
-      const reason = entry.reasons.sort((a, b) => b.weight - a.weight)[0].text;
+      const reason = topReason(entry);
       return {
         score,
         suggestion: {
