@@ -4,6 +4,8 @@ import { clientOrigins } from "./config/env.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { categoryRoutes } from "./module/category/route.js";
+import { listingRoutes } from "./module/listing/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
 
 const app = express();
@@ -18,6 +20,8 @@ app.get("/", (_req, res) => {
 });
 
 app.use(databaseMiddleware);
+app.use("/categories", categoryRoutes);
+app.use("/listings", listingRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

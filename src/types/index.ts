@@ -56,3 +56,72 @@ export type UserDoc = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type CategoryDoc = {
+  _id: ObjectId;
+  name: string;
+  slug: string;
+  description: string;
+  image: string;
+  isActive: boolean;
+  suggestedBy?: ObjectId | null;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export const LISTING_KINDS = ["original", "print"] as const;
+export type ListingKind = (typeof LISTING_KINDS)[number];
+
+export type ListingImage = { url: string; width?: number; height?: number; alt?: string };
+
+export type OriginalCredit = {
+  artist: string;
+  title: string;
+  date: string;
+  medium: string;
+  holder: string;
+  sourceUrl: string;
+  license: string;
+};
+
+export type SellerSnapshot = {
+  id: ObjectId;
+  name: string;
+  image: string | null;
+  businessName: string | null;
+  city: string | null;
+  suspended?: boolean;
+};
+
+export type ListingDoc = {
+  _id: ObjectId;
+  title: string;
+  description: string;
+  images: ListingImage[];
+  price: number;
+  categoryId: ObjectId;
+  category: { name: string; slug: string };
+  condition: Condition;
+  location: string;
+  sellerId: ObjectId;
+  seller: SellerSnapshot;
+  status: ListingStatus;
+  isFeatured: boolean;
+  views: number;
+  kind: ListingKind;
+  medium: string;
+  widthCm: number;
+  heightCm: number;
+  depthCm: number | null;
+  year: number | null;
+  framed: boolean;
+  edition: string | null;
+  original: OriginalCredit | null;
+  deliveryFee: number;
+  rejectionReason: string | null;
+  hold: { orderId: ObjectId; until: Date } | null;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};

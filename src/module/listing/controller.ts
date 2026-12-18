@@ -1,0 +1,213 @@
+import type { Request, Response } from "express";
+import type { Filter, Sort } from "mongodb";
+import type { ListingDoc } from "../../types/index.js";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { listingModel } from "./model.js";
+import { type ListQuery, listQuerySchema } from "./validation.js";
+
+const CONTENT_FIELDS = [
+  "title",
+  "description",
+  "images",
+  "categoryId",
+  "kind",
+  "medium",
+  "widthCm",
+  "heightCm",
+  "depthCm",
+  "year",
+  "framed",
+  "edition",
+  "original",
+] as const;
+
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const SORT_MAP: Record<ListQuery["sort"], Sort> = {
+  newest: { createdAt: -1, _id: -1 },
+  "price-asc": { price: 1, _id: 1 },
+  "price-desc": { price: -1, _id: -1 },
+  popular: { views: -1, _id: -1 },
+};
+
+async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
+  const filter: Filter<ListingDoc> = { ...base };
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ title: pattern }, { description: pattern }, { medium: pattern }, { "original.artist": pattern }, { "seller.name": pattern }];
+  }
+  if (query.category) {
+    const category = await listingModel.findCategoryBySlug(query.category);
+    if (!category) return null;
+    filter.categoryId = category._id;
+  }
+  if (query.kind) filter.kind = query.kind;
+  if (query.condition) filter.condition = query.condition;
+  if (query.location) filter.location = new RegExp(escapeRegex(query.location), "i");
+  if (query.medium) filter.medium = new RegExp(escapeRegex(query.medium), "i");
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    filter.price = {
+      ...(query.minPrice !== undefined ? { $gte: query.minPrice } : {}),
+      ...(query.maxPrice !== undefined ? { $lte: query.maxPrice } : {}),
+    };
+  }
+  if (query.featured === "true") filter.isFeatured = true;
+  return filter;
+}
+
+async function paginate(res: Response, query: ListQuery, base: Filter<ListingDoc>, message: string) {
+  const filter = await buildFilter(query, base);
+  const skip = (query.page - 1) * query.limit;
+  const { items, total } = filter ? await listingModel.findMany(filter, SORT_MAP[query.sort], skip, query.limit) : { items: [], total: 0 };
+  sendResponse(res, {
+    message,
+    data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },
+  });
+}
+
+async function getListings(req: Request, res: Response) {
+  const query = listQuerySchema.parse(req.query);
+  const status = query.includeSold === "true" ? { $in: ["approved", "sold"] as ListingDoc["status"][] } : "approved";
+  await paginate(res, query, { status, "seller.suspended": { $ne: true } } as Filter<ListingDoc>, "Listings retrieved");
+}
+
+async function getMyListings(req: Request, res: Response) {
+  const query = listQuerySchema.parse(req.query);
+  const base: Filter<ListingDoc> = { sellerId: toObjectId(req.user!.id)! };
+  if (query.status) base.status = query.status;
+  await paginate(res, query, base, "Your listings retrieved");
+}
+
+async function getAllForAdmin(req: Request, res: Response) {
+  const query = listQuerySchema.parse(req.query);
+  await paginate(res, query, query.status ? { status: query.status } : {}, "All listings retrieved");
+}
+
+async function getListing(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  if (!listing) throw new AppError(404, "This work could not be found");
+
+  const isOwner = req.user?.id === String(listing.sellerId);
+  const isAdmin = req.user?.role === "admin";
+  const isPublic = ["approved", "sold"].includes(listing.status) && !listing.seller.suspended;
+  if (!isPublic && !isOwner && !isAdmin) throw new AppError(404, "This work could not be found");
+
+  if (isPublic && !isOwner) await listingModel.incrementViews(id);
+  sendResponse(res, { message: "Listing retrieved", data: listing });
+}
+
+async function createListing(req: Request, res: Response) {
+  const categoryId = toObjectId(req.body.categoryId)!;
+  const sellerId = toObjectId(req.user!.id)!;
+  const [category, seller] = await Promise.all([listingModel.findCategory(categoryId), listingModel.findSeller(sellerId)]);
+  if (!category || !category.isActive) throw new AppError(400, "Choose an active category");
+  if (!seller) throw new AppError(404, "Your account was not found");
+  if (req.body.kind === "print" && !req.body.edition) throw new AppError(400, "Give the edition number of the print, like 7/25");
+
+  const now = new Date();
+  const data = await listingModel.insert({
+    ...req.body,
+    categoryId,
+    category: { name: category.name, slug: category.slug },
+    sellerId,
+    seller: {
+      id: sellerId,
+      name: seller.name,
+      image: seller.image ?? null,
+      businessName: seller.businessName ?? null,
+      city: seller.city ?? null,
+    },
+    status: "pending",
+    isFeatured: false,
+    views: 0,
+    rejectionReason: null,
+    hold: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  sendResponse(res, { statusCode: 201, message: "Your work was sent for review", data });
+}
+
+async function updateListing(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  if (!listing || String(listing.sellerId) !== req.user!.id) throw new AppError(404, "This work could not be found");
+  if (listing.status === "sold") throw new AppError(409, "A sold work cannot be edited");
+  if (listing.hold && listing.hold.until > new Date()) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
+
+  const changes: Partial<ListingDoc> = { ...req.body };
+  if (req.body.categoryId) {
+    const category = await listingModel.findCategory(toObjectId(req.body.categoryId)!);
+    if (!category || !category.isActive) throw new AppError(400, "Choose an active category");
+    changes.categoryId = category._id;
+    changes.category = { name: category.name, slug: category.slug };
+  }
+
+  const contentChanged = CONTENT_FIELDS.some((field) => field in req.body);
+  let message = "Your changes were saved";
+  if (contentChanged && listing.status !== "pending") {
+    changes.status = "pending";
+    changes.isFeatured = false;
+    changes.rejectionReason = null;
+    message = "Your changes were saved and the work was sent for review again";
+  }
+
+  const data = await listingModel.update(id, changes);
+  sendResponse(res, { message, data });
+}
+
+async function deleteListing(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  const isAdmin = req.user!.role === "admin";
+  if (!listing || (!isAdmin && String(listing.sellerId) !== req.user!.id)) throw new AppError(404, "This work could not be found");
+  if (listing.hold && listing.hold.until > new Date()) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
+  await listingModel.remove(id);
+  sendResponse(res, { message: "The listing was deleted. Order history is kept." });
+}
+
+async function reviewListing(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  if (!listing) throw new AppError(404, "This work could not be found");
+  if (listing.status === "sold") throw new AppError(409, "A sold work cannot be reviewed again");
+
+  const approve = req.body.decision === "approve";
+  const data = await listingModel.update(id, {
+    status: approve ? "approved" : "rejected",
+    rejectionReason: approve ? null : req.body.reason,
+    ...(approve ? {} : { isFeatured: false }),
+  });
+  sendResponse(res, { message: approve ? "The work is now live" : "The work was rejected and the artist was told why", data });
+}
+
+async function featureListing(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  if (!listing) throw new AppError(404, "This work could not be found");
+  if (req.body.isFeatured && listing.status !== "approved") throw new AppError(409, "Only live works can be featured");
+  const data = await listingModel.update(id, { isFeatured: req.body.isFeatured });
+  sendResponse(res, { message: req.body.isFeatured ? "The work is now featured" : "The work is no longer featured", data });
+}
+
+export const listingController = {
+  getListings,
+  getMyListings,
+  getAllForAdmin,
+  getListing,
+  createListing,
+  updateListing,
+  deleteListing,
+  reviewListing,
+  featureListing,
+};
