@@ -5,6 +5,7 @@ import type { ConversationDoc, ListingDoc, MessageDoc, MessageWork, UserDoc } fr
 import { AppError } from "../../utils/AppError.js";
 import { personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
+import { isDemo, isSample } from "../../utils/demo.js";
 import { blockedBetween } from "../../utils/privacy.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
@@ -28,6 +29,8 @@ async function reason(me: UserDoc, other: UserDoc | null, conversation: Conversa
   if (!other || other.isBanned || other.role === "admin") return "This person could not be found";
   if (me._id.equals(other._id)) return "You cannot message yourself";
   if (await blockedBetween(me._id, other._id)) return "You cannot message this person";
+  if (isDemo(me) && !isSample(other)) return "Demo accounts can only write to the sample artists. Create your own account to message anyone.";
+  if (isDemo(other) && !isSample(me)) return "This is a shared demo account, so it cannot receive private messages.";
   if (conversation) return null;
   if (me.hidden) return "Your profile is hidden. Make it visible in Settings to start a new conversation.";
   if (other.hidden) return "This person could not be found";
