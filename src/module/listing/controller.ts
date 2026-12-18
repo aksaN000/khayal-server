@@ -73,7 +73,8 @@ async function paginate(res: Response, query: ListQuery, base: Filter<ListingDoc
 
 async function getListings(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
-  const status = query.includeSold === "true" ? { $in: ["approved", "sold"] as ListingDoc["status"][] } : "approved";
+  const status =
+    query.status === "sold" ? "sold" : query.includeSold === "true" ? { $in: ["approved", "sold"] as ListingDoc["status"][] } : "approved";
   await paginate(res, query, { status, "seller.suspended": { $ne: true } } as Filter<ListingDoc>, "Listings retrieved");
 }
 
