@@ -6,6 +6,7 @@ import { closeDB, connectDB } from "../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
+import { seedCommunity } from "./community.js";
 import { seedOrders } from "./orders.js";
 import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
 
@@ -180,6 +181,7 @@ async function seed() {
           original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
           deliveryFee: framed ? 180 : 120,
           rejectionReason: null,
+          approvedAt: isPending ? null : createdAt,
           seed: true,
           updatedAt: createdAt,
         },
@@ -203,6 +205,8 @@ async function seed() {
 
   const orderCount = await seedOrders(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
   console.log(`Seeded ${orderCount} sample orders with payments and reviews.`);
+  const community = await seedCommunity(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
+  console.log(`Seeded ${community.posts} posts, ${community.comments} comments, ${community.appreciations} appreciations and ${community.follows} follows.`);
 
   const proofs = catalog.filter((work) => work.category === "drawing-and-sketch").map((work) => work.thumb);
   const inbox = await seedInbox(db, proofs, now);
