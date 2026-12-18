@@ -1,0 +1,138 @@
+import type { Request, Response } from "express";
+import type { ObjectId } from "mongodb";
+import type { ListingDoc, PostDoc } from "../../types/index.js";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { rateLimit } from "../../utils/rateLimit.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { followModel } from "../follow/model.js";
+import { authorSnapshot, postModel } from "./model.js";
+import { feedQuerySchema } from "./validation.js";
+
+async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
+  const ids = rows.map((row) => row._id);
+  const [mine, tops] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids)]);
+  const top = new Map(tops.map((row) => [String(row._id), row.first]));
+  return rows.map((row) => ({ ...row, appreciated: mine.has(String(row._id)), topComment: top.get(String(row._id)) ?? null }));
+}
+
+function workItem(work: ListingDoc & { at: Date }, appreciated: boolean) {
+  return {
+    _id: String(work._id),
+    title: work.title,
+    image: work.images[0]?.thumb ?? work.images[0]?.url ?? "",
+    width: work.images[0]?.width,
+    height: work.images[0]?.height,
+    price: work.price,
+    status: work.status,
+    kind: work.kind,
+    edition: work.edition,
+    medium: work.medium,
+    size: `${work.widthCm} × ${work.heightCm} cm`,
+    after: work.original?.artist ?? null,
+    seller: { id: String(work.sellerId), name: work.seller.name, businessName: work.seller.businessName, image: work.seller.image },
+    appreciationCount: work.appreciationCount ?? 0,
+    commentCount: work.commentCount ?? 0,
+    appreciated,
+    at: work.at,
+  };
+}
+
+async function createPost(req: Request, res: Response) {
+  rateLimit(`post:${req.user!.id}`, 10, 60 * 60 * 1000, "You have shared a lot in the last hour. Please wait a little before posting again.");
+  const me = toObjectId(req.user!.id)!;
+  const author = await authorSnapshot(me);
+  if (!author) throw new AppError(403, "Your account cannot post right now");
+  let linkedListing: PostDoc["linkedListing"] = null;
+  const linkedListingId = toObjectId(req.body.linkedListingId);
+  if (linkedListingId) {
+    const work = await postModel.findOwnListing(linkedListingId, me);
+    if (!work) throw new AppError(400, "You can only link one of your own live works");
+    linkedListing = { title: work.title, price: work.price, image: work.images[0]?.thumb ?? work.images[0]?.url ?? "", status: work.status };
+  }
+  const now = new Date();
+  const data = await postModel.insert({
+    authorId: me,
+    author,
+    kind: req.body.kind,
+    caption: req.body.caption,
+    images: req.body.images,
+    linkedListingId: linkedListing ? linkedListingId : null,
+    linkedListing,
+    appreciationCount: 0,
+    commentCount: 0,
+    isHidden: false,
+    hiddenReason: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  sendResponse(res, { statusCode: 201, message: "Shared with your followers", data });
+}
+
+async function loadOwn(req: Request) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid post id");
+  const post = await postModel.findById(id);
+  if (!post) throw new AppError(404, "This post could not be found");
+  const isAdmin = req.user!.role === "admin";
+  if (!isAdmin && !post.authorId.equals(req.user!.id)) throw new AppError(403, "You can only change your own posts");
+  return { id, post, isAdmin };
+}
+
+async function updatePost(req: Request, res: Response) {
+  const { id, isAdmin } = await loadOwn(req);
+  if (isAdmin) throw new AppError(403, "Admins can hide posts but not edit them");
+  sendResponse(res, { message: "Caption updated", data: await postModel.update(id, { caption: req.body.caption }) });
+}
+
+async function deletePost(req: Request, res: Response) {
+  const { id } = await loadOwn(req);
+  await postModel.remove(id);
+  sendResponse(res, { message: "The post was deleted" });
+}
+
+async function getPost(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid post id");
+  const post = await postModel.findById(id);
+  const canSeeHidden = req.user && (req.user.role === "admin" || post?.authorId.equals(req.user.id));
+  if (!post || ((post.isHidden || post.authorBanned) && !canSeeHidden)) throw new AppError(404, "This post could not be found");
+  const [data] = await decorate([post], toObjectId(req.user?.id));
+  sendResponse(res, { message: "Post retrieved", data });
+}
+
+async function getFeed(req: Request, res: Response) {
+  const query = feedQuerySchema.parse(req.query);
+  const viewer = toObjectId(req.user?.id);
+
+  if (query.author) {
+    const author = toObjectId(query.author)!;
+    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit);
+    const items = (await decorate(rows, viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
+    sendResponse(res, { message: "Posts retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
+    return;
+  }
+
+  if (query.tab === "discover" || !viewer) {
+    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1);
+    const items = (await decorate(rows.slice(0, query.limit), viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
+    sendResponse(res, { message: "Discover", data: { items, nextPage: rows.length > query.limit ? query.page + 1 : null } });
+    return;
+  }
+
+  const followed = await followModel.followingIds(viewer);
+  const [rows, works] = await Promise.all([postModel.postsBefore([...followed, viewer], query.before, query.limit + 1), postModel.worksBefore(followed, query.before, query.limit + 1)]);
+  const [posts, workLikes] = await Promise.all([decorate(rows, viewer), postModel.appreciatedBy(viewer, "listing", works.map((work) => work._id))]);
+  const merged = [
+    ...posts.map((post) => ({ type: "post" as const, at: post.createdAt, post })),
+    ...works.map((work) => ({ type: "work" as const, at: work.at, work: workItem(work, workLikes.has(String(work._id))) })),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  const items = merged.slice(0, query.limit);
+  const hasMore = merged.length > query.limit;
+  sendResponse(res, {
+    message: "Your feed",
+    data: { items, followingCount: followed.length, nextBefore: hasMore ? items.at(-1)!.at : null },
+  });
+}
+
+export const postController = { createPost, updatePost, deletePost, getPost, getFeed };
