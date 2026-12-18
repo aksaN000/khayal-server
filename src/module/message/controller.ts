@@ -52,6 +52,8 @@ function view(message: MessageDoc, me: ObjectId) {
   };
 }
 
+const blockedByMe = (me: UserDoc, other: ObjectId) => Boolean(me.blocked?.some((id) => id.equals(other)));
+
 const otherOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => !p.userId.equals(me))!;
 const mineOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => p.userId.equals(me))!;
 
@@ -106,6 +108,7 @@ async function withPerson(req: Request, res: Response) {
       conversationId: conversation && conversation.lastSeq > 0 ? String(conversation._id) : null,
       canMessage: why === null,
       reason: why,
+      blockedByYou: blockedByMe(me, otherId),
       work: work ? { _id: String(work._id), title: work.title, image: work.image } : null,
     },
   });
@@ -140,6 +143,7 @@ async function thread(req: Request, res: Response) {
       person: other ? personCard(other) : { _id: String(otherOf(conversation, me._id).userId), name: "Former member", image: null },
       canReply: why === null,
       reason: why,
+      blockedByYou: blockedByMe(me, otherOf(conversation, me._id).userId),
       theirReadSeq: otherOf(conversation, me._id).lastReadSeq,
       hasMore: query.after === undefined && rows.length === PAGE && rows[0].seq > 1,
       messages: rows.map((row) => view(row, me._id)),

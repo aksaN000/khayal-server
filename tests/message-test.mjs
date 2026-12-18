@@ -74,6 +74,7 @@ try {
   check("blocked: cannot reply", (await call("POST", `/messages/${conv}`, T.a, { text: "Hello?", clientId: cid() })).status === 403);
   check("blocked: thread says you cannot reply", (await call("GET", `/messages/${conv}`, T.a)).body.data.canReply === false);
   check("blocked: the blocker cannot write either", (await call("POST", `/messages/${conv}`, T.b, { text: "x", clientId: cid() })).status === 403);
+  check("blocker's thread says they blocked", (await call("GET", `/messages/${conv}`, T.b)).body.data.blockedByYou === true && (await call("GET", `/messages/${conv}`, T.a)).body.data.blockedByYou === false);
   await call("DELETE", `/users/${id.a}/block`, T.b);
   check("unblocked: can reply again", (await call("POST", `/messages/${conv}`, T.a, { text: "Hello again", clientId: cid() })).status === 201);
   await call("PATCH", "/users/me/settings", T.c, { hidden: true });
