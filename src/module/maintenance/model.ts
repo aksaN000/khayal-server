@@ -17,6 +17,8 @@ const DATE_FIELDS: Record<string, string[]> = {
   user: ["createdAt", "updatedAt"],
   reports: ["createdAt", "resolvedAt"],
   shows: ["createdAt", "updatedAt", "opensAt", "closesAt"],
+  conversations: ["createdAt", "lastMessageAt", "lastMessage.at"],
+  messages: ["createdAt"],
 };
 
 const shift = (path: string, delta: number) => ({ $cond: [{ $eq: [{ $type: path }, "date"] }, { $add: [path, delta] }, path] });
