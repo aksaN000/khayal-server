@@ -1,0 +1,186 @@
+import "dotenv/config";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { ObjectId } from "mongodb";
+import { closeDB, connectDB } from "../config/db.js";
+import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
+import { SEED_CATEGORIES } from "./categories.js";
+import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
+
+type CatalogWork = {
+  key: string;
+  title: string;
+  artist: string;
+  date: string;
+  medium: string;
+  dimensions: string;
+  holder: string;
+  sourceUrl: string;
+  license: string;
+  category: string;
+  image: string;
+  width: number;
+  height: number;
+  tags: string[];
+  origin?: string;
+};
+
+const catalog: CatalogWork[] = JSON.parse(readFileSync(new URL("./catalog.json", import.meta.url), "utf8"));
+const DAY = 24 * 60 * 60 * 1000;
+
+function hash(value: string) {
+  return createHash("md5").update(value).digest("hex");
+}
+
+function stableId(value: string) {
+  return new ObjectId(hash(value).slice(0, 24));
+}
+
+function pick(value: string, salt: string, modulo: number) {
+  return parseInt(hash(`${salt}:${value}`).slice(0, 8), 16) % modulo;
+}
+
+function printSize(work: CatalogWork) {
+  const long = [50, 60, 70][pick(work.key, "size", 3)];
+  const ratio = Math.min(work.width, work.height) / Math.max(work.width, work.height);
+  const short = Math.round(long * ratio);
+  return work.width >= work.height ? { widthCm: long, heightCm: short } : { widthCm: short, heightCm: long };
+}
+
+function priceFor(work: CatalogWork, framed: boolean, longSide: number) {
+  const base = longSide >= 70 ? 6800 : longSide >= 60 ? 5200 : 3800;
+  return base + (framed ? 1800 : 0) + pick(work.key, "price", 6) * 250;
+}
+
+function lowerFirst(value: string) {
+  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+}
+
+function describe(work: CatalogWork, framed: boolean, edition: string, size: { widthCm: number; heightCm: number }) {
+  const maker = work.artist.startsWith("Unknown") ? "an unknown artist" : work.artist;
+  const finish = framed
+    ? "Framed in natural wood with a museum mat and glazing, ready to hang."
+    : "Unframed, shipped flat between boards so you can frame it your way.";
+  return [
+    `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}, ${lowerFirst(work.date)}, by ${maker}${work.origin ? ` (${work.origin})` : ""}.`,
+    `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, numbered ${edition} in an edition of 25.`,
+    finish,
+    `The original is held by the ${work.holder}, which has released the image into the public domain.`,
+  ].join(" ");
+}
+
+async function seed() {
+  const db = await connectDB();
+  const now = Date.now();
+  const users = db.collection<UserDoc>("user");
+  const categories = db.collection<CategoryDoc>("categories");
+  const listings = db.collection<ListingDoc>("listings");
+
+  const studioDocs = new Map<string, { studio: SeedStudio; id: ObjectId; image: string | null }>();
+  for (const studio of SEED_STUDIOS) {
+    const id = stableId(`studio:${studio.key}`);
+    const firstWork = catalog.find((work) => studio.categories.includes(work.category));
+    const image = firstWork?.image ?? null;
+    await users.updateOne(
+      { _id: id },
+      {
+        $set: {
+          name: studio.name,
+          email: `${studio.key}.studio@sample.khayal.art`,
+          image,
+          coverImage: image,
+          role: "seller",
+          sellerStatus: "approved",
+          businessName: studio.businessName,
+          businessDescription: studio.bio,
+          bio: studio.bio,
+          city: studio.city,
+          isBanned: false,
+          seed: true,
+          updatedAt: new Date(now),
+        },
+        $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
+      },
+      { upsert: true },
+    );
+    studioDocs.set(studio.key, { studio, id, image });
+  }
+
+  const categoryIds = new Map<string, ObjectId>();
+  for (const category of SEED_CATEGORIES) {
+    const cover = catalog.find((work) => work.category === category.slug);
+    const existing = await categories.findOne({ slug: category.slug });
+    const id = existing?._id ?? stableId(`category:${category.slug}`);
+    await categories.updateOne(
+      { _id: id },
+      {
+        $set: { name: category.name, slug: category.slug, description: category.description, image: cover?.image ?? "", isActive: true, seed: true, updatedAt: new Date(now) },
+        $setOnInsert: { createdAt: new Date(now - 150 * DAY) },
+      },
+      { upsert: true },
+    );
+    categoryIds.set(category.slug, id);
+  }
+
+  const keep: ObjectId[] = [];
+  let pending = 0;
+  for (const work of catalog) {
+    const owner = [...studioDocs.values()].find(({ studio }) => studio.categories.includes(work.category)) ?? [...studioDocs.values()][0];
+    const category = SEED_CATEGORIES.find((item) => item.slug === work.category)!;
+    const framed = pick(work.key, "framed", 5) < 3;
+    const size = printSize(work);
+    const longSide = Math.max(size.widthCm, size.heightCm);
+    const edition = `${pick(work.key, "edition", 20) + 1}/25`;
+    const isPending = pending < 6 && pick(work.key, "pending", 25) === 0;
+    if (isPending) pending++;
+    const id = stableId(`listing:${work.key}`);
+    keep.push(id);
+    const createdAt = new Date(now - (pick(work.key, "age", 75) + 1) * DAY - pick(work.key, "hour", 20) * 3600 * 1000);
+
+    await listings.updateOne(
+      { _id: id },
+      {
+        $set: {
+          title: work.title,
+          description: describe(work, framed, edition, size),
+          images: [{ url: work.image, width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
+          price: priceFor(work, framed, longSide),
+          categoryId: categoryIds.get(work.category)!,
+          category: { name: category.name, slug: category.slug },
+          condition: "new",
+          location: owner.studio.city,
+          sellerId: owner.id,
+          seller: { id: owner.id, name: owner.studio.name, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
+          status: isPending ? "pending" : "approved",
+          isFeatured: !isPending && pick(work.key, "featured", 12) === 0,
+          kind: "print",
+          medium: "Archival giclée print on cotton rag paper",
+          widthCm: size.widthCm,
+          heightCm: size.heightCm,
+          depthCm: framed ? 3 : null,
+          year: new Date(now).getFullYear(),
+          framed,
+          edition,
+          original: { artist: work.artist, title: work.title, date: work.date, medium: work.medium, holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
+          deliveryFee: framed ? 180 : 120,
+          rejectionReason: null,
+          hold: null,
+          seed: true,
+          updatedAt: createdAt,
+        },
+        $setOnInsert: { views: 20 + pick(work.key, "views", 600), createdAt },
+      },
+      { upsert: true },
+    );
+  }
+
+  const removed = await listings.deleteMany({ seed: true, _id: { $nin: keep } });
+  console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
+}
+
+seed()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => closeDB());
