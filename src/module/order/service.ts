@@ -24,7 +24,7 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
 
   const listing = await orderModel.findListing(listingId);
   if (!listing || listing.status === "pending" || listing.status === "rejected") throw new AppError(404, "This work could not be found");
-  if (listing.status === "sold") throw new AppError(409, "This work has already found a home");
+  if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "Every print in this edition has been collected" : "This work has already found a home");
   if (listing.seller.suspended) throw new AppError(409, "This studio is paused, so the work cannot be bought right now");
   if (listing.sellerId.equals(buyerId)) throw new AppError(400, "You cannot buy your own work");
 
@@ -41,7 +41,14 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   const orderId = new ObjectId();
   const holdUntil = new Date(now.getTime() + HOLD_MINUTES * 60 * 1000);
   const claimed = await orderModel.claimListing(listingId, orderId, holdUntil, now);
-  if (!claimed) throw new AppError(409, "Someone else is paying for this work right now. It becomes available again if they do not finish within 30 minutes.");
+  if (!claimed) {
+    throw new AppError(
+      409,
+      listing.kind === "print"
+        ? "Every remaining print is in someone else's checkout right now. One may become available again within 30 minutes."
+        : "Someone else is paying for this work right now. It becomes available again if they do not finish within 30 minutes.",
+    );
+  }
 
   const buyer = await orderModel.findUser(buyerId);
   const fee = Math.round(listing.price * FEE_RATE);
@@ -57,7 +64,8 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
       title: listing.title,
       image: listing.images[0]?.thumb ?? listing.images[0]?.url ?? "",
       kind: listing.kind,
-      edition: listing.edition,
+      edition: null,
+      editionSize: listing.editionSize ?? null,
       artist: listing.original?.artist ?? null,
     },
     price: listing.price,

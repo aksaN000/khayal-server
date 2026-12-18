@@ -2,7 +2,7 @@ import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../../types/index.js";
 
-const HIDDEN = { seed: 0, embedding: 0, embeddingModel: 0 } as const;
+const HIDDEN = { seed: 0, embedding: 0, embeddingModel: 0, holds: 0 } as const;
 
 const listings = () => getDB().collection<ListingDoc>("listings");
 
@@ -60,4 +60,8 @@ async function findByIds(ids: ObjectId[]) {
   return rows.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
 }
 
-export const listingModel = { findMany, findByIds, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+function hasActiveHold(id: ObjectId) {
+  return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
+}
+
+export const listingModel = { hasActiveHold, findMany, findByIds, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };

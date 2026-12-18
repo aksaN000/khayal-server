@@ -111,7 +111,9 @@ async function activity(sellerId?: ObjectId) {
           : work.status === "rejected"
             ? `"${work.title}" needs changes`
             : work.status === "sold"
-              ? `"${work.title}" was collected`
+              ? work.kind === "print"
+                ? `Every print of "${work.title}" was collected`
+                : `"${work.title}" was collected`
               : `"${work.title}" is live`,
       by: sellerId ? null : work.seller?.name ?? null,
       href: sellerId ? `${base}/listings?status=${work.status}` : `${base}/listings?status=${work.status}`,
@@ -219,7 +221,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
       .collection("listings")
       .aggregate([
         { $match: { sellerId } },
-        { $group: { _id: null, views: { $sum: "$views" }, sold: { $sum: { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] } }, value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } } } },
+        { $group: { _id: null, views: { $sum: "$views" }, sold: { $sum: { $cond: [{ $eq: ["$kind", "print"] }, { $max: [0, { $subtract: [{ $ifNull: ["$editionSize", 0] }, { $ifNull: ["$stock", 0] }] }] }, { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] }] } }, value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } } } },
       ])
       .toArray(),
     db

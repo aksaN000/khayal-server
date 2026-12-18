@@ -109,14 +109,8 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
   const reviews = db.collection<ReviewDoc>("reviews");
   const notifications = db.collection<NotificationDoc & { seed?: boolean }>("notifications");
 
-  const previous = await orders.find({ seed: true }, { projection: { listingId: 1 } }).toArray();
   await Promise.all([payments.deleteMany({ seed: true }), reviews.deleteMany({ seed: true }), notifications.deleteMany({ seed: true })]);
   await orders.deleteMany({ seed: true });
-  const realSold = await orders.distinct("listingId", { status: { $in: ["confirmed", "shipped", "delivered"] } });
-  await listings.updateMany(
-    { _id: { $in: previous.map((order) => order.listingId), $nin: realSold }, status: "sold" },
-    { $set: { status: "approved", hold: null } },
-  );
 
   const buyers = new Map<string, UserDoc>();
   const demo = await users.findOne({ email: "demo.user@khayal.art" });
@@ -236,6 +230,24 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
       city: buyer.city ?? "Dhaka",
     };
 
+    let edition: string | null = null;
+    if (listing.kind === "print" && listing.editionSize) {
+      if (status === "refunded") {
+        const current = await listings.findOne({ _id: listing._id }, { projection: { stock: 1, editionSize: 1 } });
+        edition = current ? `${current.editionSize! - current.stock + 1}/${current.editionSize}` : null;
+      } else {
+        const after = await listings.findOneAndUpdate(
+          { _id: listing._id, stock: { $gt: 0 } },
+          [
+            { $set: { stock: { $subtract: ["$stock", 1] } } },
+            { $set: { status: { $cond: [{ $lte: ["$stock", 0] }, "sold", "$status"] }, isFeatured: { $cond: [{ $lte: ["$stock", 0] }, false, "$isFeatured"] } } },
+          ],
+          { returnDocument: "after" },
+        );
+        edition = after ? `${after.editionSize! - after.stock}/${after.editionSize}` : null;
+      }
+    }
+
     await orders.insertOne({
       _id: id,
       buyerId: buyer._id,
@@ -243,7 +255,7 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
       listingId: listing._id,
       buyer: { name: buyer.name, email: buyer.email },
       seller: { name: listing.seller.name, businessName: listing.seller.businessName },
-      listing: { title: listing.title, image: listing.images[0].thumb ?? listing.images[0].url, kind: listing.kind, edition: listing.edition, artist: listing.original?.artist ?? null },
+      listing: { title: listing.title, image: listing.images[0].thumb ?? listing.images[0].url, kind: listing.kind, edition, editionSize: listing.editionSize, artist: listing.original?.artist ?? null },
       price: listing.price,
       deliveryFee: listing.deliveryFee,
       amount,
@@ -290,7 +302,6 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
       updatedAt: paidAt,
     });
 
-    if (status !== "refunded") await listings.updateOne({ _id: listing._id }, { $set: { status: "sold", hold: null, isFeatured: false } });
 
     if (reviewed && plan.rating) {
       const list = COMMENTS[plan.rating];

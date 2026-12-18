@@ -133,11 +133,12 @@ export type ListingDoc = {
   depthCm: number | null;
   year: number | null;
   framed: boolean;
-  edition: string | null;
+  editionSize: number | null;
+  stock: number;
   original: OriginalCredit | null;
   deliveryFee: number;
   rejectionReason: string | null;
-  hold: { orderId: ObjectId; until: Date } | null;
+  holds: { orderId: ObjectId; until: Date }[];
   appreciationCount?: number;
   commentCount?: number;
   approvedAt?: Date | null;
@@ -193,7 +194,7 @@ export type OrderDoc = {
   listingId: ObjectId;
   buyer: { name: string; email: string };
   seller: { name: string; businessName: string | null };
-  listing: { title: string; image: string; kind: ListingKind; edition: string | null; artist: string | null };
+  listing: { title: string; image: string; kind: ListingKind; edition: string | null; editionSize?: number | null; artist: string | null };
   price: number;
   deliveryFee: number;
   amount: number;

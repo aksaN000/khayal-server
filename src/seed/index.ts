@@ -61,7 +61,7 @@ function lowerFirst(value: string) {
   return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
 }
 
-function describe(work: CatalogWork, framed: boolean, edition: string, size: { widthCm: number; heightCm: number }) {
+function describe(work: CatalogWork, framed: boolean, editionSize: number, size: { widthCm: number; heightCm: number }) {
   const maker = work.artist.startsWith("Unknown") ? "an unknown artist" : work.artist;
   const medium = work.medium ? `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}` : "A work";
   const date = work.date ? `, ${lowerFirst(work.date)}` : "";
@@ -71,7 +71,7 @@ function describe(work: CatalogWork, framed: boolean, edition: string, size: { w
     : "Unframed, shipped flat between boards so you can frame it your way.";
   return [
     `${medium}${date}, by ${maker}${origin}.`,
-    `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, numbered ${edition} in an edition of 25.`,
+    `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, in a numbered edition of ${editionSize}. Each print is signed and numbered in pencil.`,
     finish,
     `The original is held by the ${work.holder}, which has released the image into the public domain.`,
   ].join(" ");
@@ -138,8 +138,13 @@ async function seed() {
 
   const keep: ObjectId[] = [];
   let pending = 0;
-  const realSold = new Set(
-    (await db.collection("orders").distinct("listingId", { seed: { $ne: true }, status: { $in: ["confirmed", "shipped", "delivered"] } })).map(String),
+  const realSales = new Map(
+    (
+      await db
+        .collection("orders")
+        .aggregate<{ _id: ObjectId; n: number }>([{ $match: { seed: { $ne: true }, status: { $in: ["confirmed", "shipped", "delivered"] } } }, { $group: { _id: "$listingId", n: { $sum: 1 } } }])
+        .toArray()
+    ).map((row) => [String(row._id), row.n]),
   );
   for (const work of catalog) {
     const owner = [...studioDocs.values()].find(({ studio }) => studio.categories.includes(work.category)) ?? [...studioDocs.values()][0];
@@ -147,11 +152,14 @@ async function seed() {
     const framed = pick(work.key, "framed", 5) < 3;
     const size = printSize(work);
     const longSide = Math.max(size.widthCm, size.heightCm);
-    const edition = `${pick(work.key, "edition", 20) + 1}/25`;
+    const editionSize = [10, 15, 20, 25, 25, 30, 50][pick(work.key, "edition-size", 7)];
+    const fullyCollected = pick(work.key, "collected", 30) === 0;
+    const collectedBefore = fullyCollected ? editionSize : pick(work.key, "presold", editionSize - 1);
     const isPending = pending < 6 && pick(work.key, "pending", 25) === 0;
     if (isPending) pending++;
     const id = stableId(`listing:${work.key}`);
     keep.push(id);
+    const stock = Math.max(0, editionSize - collectedBefore - (realSales.get(String(id)) ?? 0));
     const createdAt = new Date(now - (pick(work.key, "age", 75) + 1) * DAY - pick(work.key, "hour", 20) * 3600 * 1000);
 
     await listings.updateOne(
@@ -159,7 +167,7 @@ async function seed() {
       {
         $set: {
           title: work.title,
-          description: describe(work, framed, edition, size),
+          description: describe(work, framed, editionSize, size),
           images: [{ url: work.image, thumb: work.thumb, ...(work.zoom ? { zoom: work.zoom } : {}), width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
           price: priceFor(work, framed, longSide),
           categoryId: categoryIds.get(work.category)!,
@@ -168,8 +176,8 @@ async function seed() {
           location: owner.studio.city,
           sellerId: owner.id,
           seller: { id: owner.id, name: owner.studio.businessName, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
-          status: realSold.has(String(id)) ? "sold" : isPending ? "pending" : "approved",
-          isFeatured: !isPending && pick(work.key, "featured", 12) === 0,
+          status: isPending ? "pending" : stock === 0 ? "sold" : "approved",
+          isFeatured: !isPending && stock > 0 && pick(work.key, "featured", 12) === 0,
           kind: "print",
           medium: "Archival giclée print on cotton rag paper",
           widthCm: size.widthCm,
@@ -177,7 +185,8 @@ async function seed() {
           depthCm: framed ? 3 : null,
           year: new Date(now).getFullYear(),
           framed,
-          edition,
+          editionSize,
+          stock: isPending ? editionSize : stock,
           original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
           deliveryFee: framed ? 180 : 120,
           rejectionReason: null,
@@ -185,7 +194,8 @@ async function seed() {
           seed: true,
           updatedAt: createdAt,
         },
-        $setOnInsert: { views: 20 + pick(work.key, "views", 600), hold: null, createdAt },
+        $setOnInsert: { views: 20 + pick(work.key, "views", 600), holds: [], createdAt },
+        $unset: { edition: "", hold: "" },
       },
       { upsert: true },
     );

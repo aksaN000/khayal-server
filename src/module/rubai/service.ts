@@ -115,7 +115,7 @@ const compact = (row: Row) => ({
   medium: row.medium,
   size: `${row.widthCm} x ${row.heightCm} cm`,
   framed: row.framed,
-  type: row.kind === "print" ? `numbered print ${row.edition ?? ""}`.trim() : "original",
+  type: row.kind === "print" ? `numbered print from an edition of ${row.editionSize ?? "?"}, ${row.stock ?? 0} left` : "original",
   shipsFrom: row.location,
   price: row.price,
 });

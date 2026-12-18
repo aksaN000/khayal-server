@@ -26,7 +26,7 @@ const CONTENT_FIELDS = [
   "depthCm",
   "year",
   "framed",
-  "edition",
+  "editionSize",
   "original",
 ] as const;
 
@@ -134,7 +134,7 @@ async function createListing(req: Request, res: Response) {
   const sellerId = toObjectId(req.user!.id)!;
   const seller = await listingModel.findSeller(sellerId);
   if (!seller) throw new AppError(404, "Your account was not found");
-  if (req.body.kind === "print" && !req.body.edition) throw new AppError(400, "Give the edition number of the print, like 7/25");
+  if (req.body.kind === "print" && !req.body.editionSize) throw new AppError(400, "Give the size of the print edition, like 25");
 
   const { newCategory, categoryId: _categoryId, ...fields } = req.body;
   const resolved = await resolveCategory({ categoryId: toObjectId(req.body.categoryId), newCategory }, sellerId, req.body.images[0].thumb);
@@ -154,7 +154,9 @@ async function createListing(req: Request, res: Response) {
     isFeatured: false,
     views: 0,
     rejectionReason: null,
-    hold: null,
+    editionSize: req.body.kind === "print" ? req.body.editionSize : null,
+    stock: req.body.kind === "print" ? req.body.editionSize : 1,
+    holds: [],
     createdAt: now,
     updatedAt: now,
   });
@@ -170,11 +172,22 @@ async function updateListing(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   const listing = await listingModel.findById(id);
   if (!listing || String(listing.sellerId) !== req.user!.id) throw new AppError(404, "This work could not be found");
-  if (listing.status === "sold") throw new AppError(409, "A sold work cannot be edited");
-  if (listing.hold && listing.hold.until > new Date()) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
+  if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "A fully collected edition cannot be edited" : "A collected work cannot be edited");
+  if (await listingModel.hasActiveHold(id)) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
 
   const { newCategory, categoryId, ...fields } = req.body;
   const changes: Partial<ListingDoc> = { ...fields };
+  const kind = req.body.kind ?? listing.kind;
+  if ("kind" in req.body || "editionSize" in req.body) {
+    if (kind === "original") Object.assign(changes, { editionSize: null, stock: listing.kind === "original" ? listing.stock : 1 });
+    else {
+      const size = req.body.editionSize ?? listing.editionSize;
+      if (!size) throw new AppError(400, "Give the size of the print edition, like 25");
+      const collected = listing.kind === "print" && listing.editionSize ? listing.editionSize - listing.stock : 0;
+      if (size < collected) throw new AppError(400, `${collected} prints are already collected, so the edition cannot be smaller than that`);
+      Object.assign(changes, { editionSize: size, stock: size - collected });
+    }
+  }
   if (categoryId || newCategory) {
     const cover = req.body.images?.[0]?.thumb ?? listing.images[0]?.thumb ?? "";
     Object.assign(changes, await resolveCategory({ categoryId: toObjectId(categoryId), newCategory }, listing.sellerId, cover));
@@ -199,7 +212,7 @@ async function deleteListing(req: Request, res: Response) {
   const listing = await listingModel.findById(id);
   const isAdmin = req.user!.role === "admin";
   if (!listing || (!isAdmin && String(listing.sellerId) !== req.user!.id)) throw new AppError(404, "This work could not be found");
-  if (listing.hold && listing.hold.until > new Date()) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
+  if (await listingModel.hasActiveHold(id)) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
   await listingModel.remove(id);
   sendResponse(res, { message: "The listing was deleted. Order history is kept." });
 }

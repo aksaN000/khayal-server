@@ -25,7 +25,7 @@ function statsStages() {
         let: { sellerId: "$_id" },
         pipeline: [
           { $match: { $expr: { $eq: ["$sellerId", "$$sellerId"] }, status: { $in: ["approved", "sold"] } } },
-          { $group: { _id: "$status", n: { $sum: 1 }, cover: { $first: { $first: "$images.url" } } } },
+          { $group: { _id: "$status", n: { $sum: 1 }, prints: { $sum: { $cond: [{ $eq: ["$kind", "print"] }, { $max: [0, { $subtract: [{ $ifNull: ["$editionSize", 0] }, { $ifNull: ["$stock", 0] }] }] }, { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] }] } }, cover: { $first: { $first: "$images.url" } } } },
         ],
         as: "works",
       },
@@ -45,13 +45,14 @@ function statsStages() {
       $addFields: {
         availableCount: { $ifNull: [{ $first: { $filter: { input: "$works", cond: { $eq: ["$$this._id", "approved"] } } } }, { n: 0 }] },
         soldCount: { $ifNull: [{ $first: { $filter: { input: "$works", cond: { $eq: ["$$this._id", "sold"] } } } }, { n: 0 }] },
+        collectedCount: { $sum: "$works.prints" },
         rating: { $ifNull: [{ $first: "$reviewStats.rating" }, null] },
         reviewCount: { $ifNull: [{ $first: "$reviewStats.count" }, 0] },
         cover: { $ifNull: [{ $first: "$works.cover" }, null] },
       },
     },
     { $addFields: { availableCount: "$availableCount.n", soldCount: "$soldCount.n" } },
-    { $project: { ...PUBLIC_FIELDS, availableCount: 1, soldCount: 1, rating: 1, reviewCount: 1, cover: 1 } },
+    { $project: { ...PUBLIC_FIELDS, availableCount: 1, soldCount: 1, collectedCount: 1, rating: 1, reviewCount: 1, cover: 1 } },
   ];
 }
 

@@ -48,32 +48,45 @@ function findUser(id: ObjectId) {
   return users().findOne({ _id: id });
 }
 
-const holdFree = (orderId: ObjectId, now: Date): Filter<ListingDoc> => ({
-  $or: [{ hold: null }, { hold: { $exists: false } }, { "hold.until": { $lte: now } }, { "hold.orderId": orderId }],
-});
+const activeHolds = (now: Date) => ({ $size: { $filter: { input: { $ifNull: ["$holds", []] }, cond: { $gt: ["$$this.until", now] } } } });
 
-function claimListing(listingId: ObjectId, orderId: ObjectId, until: Date, now: Date) {
+async function claimListing(listingId: ObjectId, orderId: ObjectId, until: Date, now: Date) {
+  await listings().updateOne({ _id: listingId }, { $pull: { holds: { until: { $lte: now } } } });
   return listings().findOneAndUpdate(
-    { _id: listingId, status: "approved", "seller.suspended": { $ne: true }, ...holdFree(orderId, now) },
-    { $set: { hold: { orderId, until } } },
+    { _id: listingId, status: "approved", "seller.suspended": { $ne: true }, stock: { $gt: 0 }, $expr: { $lt: [activeHolds(now), "$stock"] } },
+    { $push: { holds: { orderId, until } } },
     { returnDocument: "after" },
   );
 }
 
 function releaseListing(listingId: ObjectId, orderId: ObjectId) {
-  return listings().updateOne({ _id: listingId, "hold.orderId": orderId }, { $set: { hold: null } });
+  return listings().updateOne({ _id: listingId }, { $pull: { holds: { orderId } } });
 }
 
 function markListingSold(listingId: ObjectId, orderId: ObjectId, now: Date) {
+  const held = { holds: { $elemMatch: { orderId } } };
+  const free = { $expr: { $lt: [activeHolds(now), "$stock"] } };
   return listings().findOneAndUpdate(
-    { _id: listingId, status: "approved", ...holdFree(orderId, now) },
-    { $set: { status: "sold", hold: null, isFeatured: false, updatedAt: now } },
+    { _id: listingId, status: "approved", stock: { $gt: 0 }, $or: [held, free] },
+    [
+      {
+        $set: {
+          holds: { $filter: { input: { $ifNull: ["$holds", []] }, cond: { $ne: ["$$this.orderId", orderId] } } },
+          stock: { $subtract: ["$stock", 1] },
+          updatedAt: now,
+        },
+      },
+      { $set: { status: { $cond: [{ $lte: ["$stock", 0] }, "sold", "$status"] }, isFeatured: { $cond: [{ $lte: ["$stock", 0] }, false, "$isFeatured"] } } },
+    ],
     { returnDocument: "after" },
   );
 }
 
 function relistListing(listingId: ObjectId) {
-  return listings().updateOne({ _id: listingId, status: "sold" }, { $set: { status: "approved", hold: null, updatedAt: new Date() } });
+  return listings().updateOne({ _id: listingId, status: { $in: ["approved", "sold"] } }, [
+    { $set: { stock: { $add: [{ $ifNull: ["$stock", 0] }, 1] }, updatedAt: new Date() } },
+    { $set: { status: "approved" } },
+  ]);
 }
 
 async function expireCheckouts(now: Date) {
@@ -86,7 +99,7 @@ async function expireCheckouts(now: Date) {
       $push: { timeline: { status: "cancelled", at: now, note: "The 30 minute checkout ended without payment, so the work was released", by: "system" } },
     },
   );
-  await listings().updateMany({ "hold.until": { $lte: now } }, { $set: { hold: null } });
+  await listings().updateMany({ "holds.until": { $lte: now } }, { $pull: { holds: { until: { $lte: now } } } });
   return stale.length;
 }
 

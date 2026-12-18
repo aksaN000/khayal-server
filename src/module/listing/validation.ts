@@ -49,11 +49,7 @@ const listingFields = {
   depthCm: z.number().positive().max(500).nullable(),
   year: z.number().int().min(1500, "Enter a real year").max(year, "The year cannot be in the future").nullable(),
   framed: z.boolean(),
-  edition: z
-    .string()
-    .trim()
-    .regex(/^\d+\s*\/\s*\d+$/, "Write the edition like 7/25")
-    .nullable(),
+  editionSize: z.number({ error: "Enter how many prints are in the edition" }).int("Use a whole number").min(2, "An edition has at least 2 prints").max(500, "Keep the edition to 500 prints or fewer").nullable(),
   original: originalSchema.nullable(),
   deliveryFee: z.number().int().min(0).max(5000, "Delivery fee is too high"),
 };
@@ -66,7 +62,7 @@ export const createListingSchema = z.object({
   depthCm: listingFields.depthCm.default(null),
   year: listingFields.year.default(null),
   framed: listingFields.framed.default(false),
-  edition: listingFields.edition.default(null),
+  editionSize: listingFields.editionSize.default(null),
   original: listingFields.original.default(null),
   deliveryFee: listingFields.deliveryFee.default(150),
 }).refine((value) => Boolean(value.categoryId) !== Boolean(value.newCategory), {

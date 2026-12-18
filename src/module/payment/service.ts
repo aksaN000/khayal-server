@@ -147,6 +147,11 @@ export async function confirmPayment(order: OrderDoc, info: Confirmation) {
     await notificationModel.notify(order.buyerId, "order_refunded", `Your payment for "${order.listing.title}" was refunded because the work was no longer available.`, `/dashboard/user/orders/${String(order._id)}`);
     return cancelled!;
   }
+  if (listing.kind === "print" && listing.editionSize) {
+    const edition = `${listing.editionSize - listing.stock}/${listing.editionSize}`;
+    await orderModel.update(order._id, { "listing.edition": edition } as Partial<OrderDoc>);
+    paid.listing.edition = edition;
+  }
 
   await Promise.all([
     notificationModel.notify(order.sellerId, "order_new", `New order: "${order.listing.title}" was paid. Please ship it within 5 days.`, `/dashboard/seller/sales?order=${String(order._id)}`),
