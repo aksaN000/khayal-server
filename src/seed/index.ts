@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import { closeDB, connectDB } from "../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
+import { seedInbox } from "./inbox.js";
 import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
 
 type CatalogWork = {
@@ -185,6 +186,20 @@ async function seed() {
   }
 
   const removed = await listings.deleteMany({ seed: true, _id: { $nin: keep } });
+  const demoExplorer = await users.findOne({ email: "demo.user@khayal.art" });
+  if (demoExplorer) {
+    const taste: [string, number][] = [["botanical", 3], ["calligraphy", 2], ["landscapes", 2], ["textile-art", 1]];
+    const picks: { _id: ObjectId }[] = [];
+    for (const [slug, count] of taste) {
+      picks.push(...(await listings.find({ seed: true, status: "approved", "category.slug": slug }, { projection: { _id: 1 } }).sort({ views: -1 }).limit(count).toArray()));
+    }
+    await users.updateOne({ _id: demoExplorer._id }, { $set: { wishlist: [] } });
+    await users.updateOne({ _id: demoExplorer._id }, { $addToSet: { wishlist: { $each: picks.map((pick) => pick._id) } } });
+  }
+
+  const proofs = catalog.filter((work) => work.category === "drawing-and-sketch").map((work) => work.thumb);
+  const inbox = await seedInbox(db, proofs, now);
+  console.log(`Seeded ${inbox.applications} sample artist applications and ${inbox.messages} contact messages.`);
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }
 
