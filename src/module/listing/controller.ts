@@ -6,6 +6,8 @@ import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { categoryModel } from "../category/model.js";
 import { listingModel } from "./model.js";
+import { followModel } from "../follow/model.js";
+import { notificationModel } from "../notification/model.js";
 import { rubaiModel } from "../rubai/model.js";
 import { embedListing } from "../rubai/service.js";
 import { resolveCategory } from "./service.js";
@@ -213,8 +215,23 @@ async function reviewListing(req: Request, res: Response) {
   const data = await listingModel.update(id, {
     status: approve ? "approved" : "rejected",
     rejectionReason: approve ? null : req.body.reason,
-    ...(approve ? {} : { isFeatured: false }),
+    ...(approve ? { approvedAt: listing.approvedAt ?? new Date() } : { isFeatured: false }),
   });
+  await notificationModel.notify(
+    listing.sellerId,
+    approve ? "listing_approved" : "listing_rejected",
+    approve ? `"${listing.title}" is now live on Khayal.` : `"${listing.title}" needs changes: ${req.body.reason}`,
+    approve ? `/listings/${String(id)}` : `/dashboard/seller/listings?status=rejected`,
+  );
+  if (approve && !listing.approvedAt) {
+    const followers = await followModel.followerIds(listing.sellerId, 1000);
+    await notificationModel.notifyMany(
+      followers.map((row) => row.followerId),
+      "new_work",
+      `New from ${listing.seller.businessName ?? listing.seller.name}: "${listing.title}".`,
+      `/listings/${String(id)}`,
+    );
+  }
   if (approve) {
     const image = listing.images[0];
     await embedListing(listing._id, image?.thumb ?? image?.url ?? "").catch(() => null);

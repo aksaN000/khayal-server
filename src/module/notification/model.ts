@@ -8,6 +8,12 @@ async function notify(userId: ObjectId, type: string, message: string, link: str
   await notifications().insertOne({ userId, type, message, link, read: false, createdAt: new Date() } as NotificationDoc);
 }
 
+async function notifyMany(userIds: ObjectId[], type: string, message: string, link: string) {
+  if (userIds.length === 0) return;
+  const createdAt = new Date();
+  await notifications().insertMany(userIds.map((userId) => ({ userId, type, message, link, read: false, createdAt }) as NotificationDoc));
+}
+
 async function listFor(userId: ObjectId, limit: number) {
   const [items, unread] = await Promise.all([
     notifications().find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray(),
@@ -20,4 +26,4 @@ function markRead(userId: ObjectId, id?: ObjectId) {
   return notifications().updateMany(id ? { _id: id, userId } : { userId, read: false }, { $set: { read: true } });
 }
 
-export const notificationModel = { notify, listFor, markRead };
+export const notificationModel = { notify, notifyMany, listFor, markRead };

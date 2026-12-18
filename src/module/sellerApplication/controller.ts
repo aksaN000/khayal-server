@@ -4,6 +4,7 @@ import type { SellerApplicationDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
+import { notificationModel } from "../notification/model.js";
 import { applicationModel } from "./model.js";
 import { listQuery } from "./validation.js";
 
@@ -70,6 +71,14 @@ async function review(req: Request, res: Response) {
   } else if (user?.role === "seller") {
     await applicationModel.updateUser(application.userId, { sellerStatus: "rejected" });
   }
+  await notificationModel.notify(
+    application.userId,
+    approve ? "application_approved" : "application_rejected",
+    approve
+      ? `Welcome, ${application.businessName}. Your studio is verified and you can now add works.`
+      : `Your artist application needs changes: ${application.rejectionReason ?? "please see the note"}.`,
+    approve ? "/dashboard/seller" : "/dashboard/user/become-seller",
+  );
   sendResponse(res, { message: approve ? `${application.businessName} is now a verified studio` : "The application was rejected and the applicant was told why", data: application });
 }
 
