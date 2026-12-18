@@ -36,7 +36,7 @@ async function getUsers(req: Request, res: Response) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [{ name: pattern }, { email: pattern }, { businessName: pattern }];
   }
-  const { items, total } = await userModel.findMany(filter, (query.page - 1) * query.limit, query.limit);
+  const { items, total } = await userModel.findMany(filter, (query.page - 1) * query.limit, query.limit, query.sort);
   sendResponse(res, {
     message: "Users retrieved",
     data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },

@@ -27,6 +27,7 @@ export const updateProfileSchema = z
 export const userListQuery = z.object({
   search: z.string().trim().max(80).optional(),
   role: z.enum(ROLES).optional(),
+  sort: z.enum(["newest", "oldest", "name"]).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

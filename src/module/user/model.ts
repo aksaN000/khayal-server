@@ -1,4 +1,4 @@
-import type { Filter, ObjectId } from "mongodb";
+import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 
@@ -30,9 +30,10 @@ function syncSellerSnapshot(user: UserDoc) {
   );
 }
 
-async function findMany(filter: Filter<UserDoc>, skip: number, limit: number) {
+async function findMany(filter: Filter<UserDoc>, skip: number, limit: number, sort: "newest" | "oldest" | "name" = "newest") {
+  const order: Sort = sort === "name" ? { name: 1 } : { createdAt: sort === "oldest" ? 1 : -1 };
   const [items, total] = await Promise.all([
-    users().find(filter, { projection: PRIVATE }).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+    users().find(filter, { projection: PRIVATE }).sort(order).skip(skip).limit(limit).toArray(),
     users().countDocuments(filter),
   ]);
   return { items, total };
