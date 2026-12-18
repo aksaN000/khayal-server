@@ -2,12 +2,14 @@ import type { Request, Response } from "express";
 import type { Filter } from "mongodb";
 import type { UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
+import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { userModel } from "./model.js";
 import { userListQuery } from "./validation.js";
 
-const SELLER_ONLY = ["businessName", "businessDescription", "portfolioUrl", "coverImage"] as const;
+const SHOP_ONLY = ["businessName", "businessDescription"] as const;
+const ARTIST_ONLY = ["portfolioUrl", "coverImage"] as const;
 
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -20,9 +22,13 @@ async function getMe(req: Request, res: Response) {
 }
 
 async function updateMe(req: Request, res: Response) {
+  const id = toObjectId(req.user!.id)!;
+  const current = await userModel.findById(id);
+  if (!current) throw new AppError(404, "Your account was not found");
   const changes = { ...req.body };
-  if (req.user!.role !== "seller") for (const field of SELLER_ONLY) delete changes[field];
-  const user = await userModel.updateById(toObjectId(req.user!.id)!, changes);
+  if (current.role !== "seller") for (const field of SHOP_ONLY) delete changes[field];
+  if (!makesArt({ ...current, makesArt: changes.makesArt ?? current.makesArt })) for (const field of ARTIST_ONLY) delete changes[field];
+  const user = await userModel.updateById(id, changes);
   if (!user) throw new AppError(404, "Your account was not found");
   if (user.role === "seller") await userModel.syncSellerSnapshot(user);
   await userModel.syncCommunity(user);
@@ -67,8 +73,11 @@ async function promoteToSeller(req: Request, res: Response) {
   const target = await userModel.findById(id);
   if (!target) throw new AppError(404, "User not found");
   if (target.role === "admin") throw new AppError(400, "An admin cannot become an artist account");
-  const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", businessName: target.businessName ?? target.name });
-  if (user) await userModel.syncSellerSnapshot(user);
+  const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true, businessName: target.businessName ?? target.name });
+  if (user) {
+    await userModel.syncSellerSnapshot(user);
+    await userModel.syncCommunity(user);
+  }
   sendResponse(res, { message: `${target.name} is now a verified artist`, data: user });
 }
 
@@ -77,7 +86,8 @@ async function getPublicProfile(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid user id");
   const user = await userModel.findById(id);
   if (!user || user.isBanned || user.role === "admin") throw new AppError(404, "This person could not be found");
-  const isArtist = user.role === "seller" && user.sellerStatus === "approved";
+  const artist = makesArt(user);
+  const shop = hasShop(user);
   const following = req.user ? await userModel.isFollowing(toObjectId(req.user.id)!, id) : false;
   sendResponse(res, {
     message: "Profile retrieved",
@@ -85,11 +95,14 @@ async function getPublicProfile(req: Request, res: Response) {
       _id: String(user._id),
       name: user.name,
       image: user.image ?? null,
-      coverImage: user.coverImage ?? null,
+      coverImage: artist ? (user.coverImage ?? null) : null,
       bio: user.bio ?? null,
       city: user.city ?? null,
-      isArtist,
-      businessName: isArtist ? (user.businessName ?? null) : null,
+      isArtist: isVerifiedArtist(user),
+      makesArt: artist,
+      hasShop: shop,
+      businessName: shop ? (user.businessName ?? null) : null,
+      portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,
       followerCount: user.followerCount ?? 0,
       followingCount: user.followingCount ?? 0,
       createdAt: user.createdAt,

@@ -134,7 +134,7 @@ async function getFeed(req: Request, res: Response) {
 
   if (query.author) {
     const author = toObjectId(query.author)!;
-    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from });
+    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from, as: query.as });
     const items = (await decorate(rows, viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Posts retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
     return;

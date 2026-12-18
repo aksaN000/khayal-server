@@ -35,5 +35,6 @@ export const feedQuerySchema = z.object({
   author: z.string().regex(/^[a-f\d]{24}$/i).optional().catch(undefined),
   kind: z.enum(POST_KINDS).optional().catch(undefined),
   from: z.enum(["artist", "studio"]).optional().catch(undefined),
+  as: z.enum(["self", "studio"]).optional().catch(undefined),
   limit: z.coerce.number().int().min(1).max(30).default(10).catch(10),
 });

@@ -2,11 +2,13 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { TARGET_TYPES } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
+import { hasShop } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { targetInfo } from "../appreciation/model.js";
 import { notificationModel } from "../notification/model.js";
+import { identityOf } from "../post/model.js";
 import { commentModel } from "./model.js";
 
 const listSchema = z.object({ targetType: z.enum(TARGET_TYPES), targetId: z.string().regex(/^[a-f\d]{24}$/i) });
@@ -30,13 +32,13 @@ async function addComment(req: Request, res: Response) {
   }
 
   const ownTarget = target.ownerId.equals(me);
-  const verified = author.role === "seller" && author.sellerStatus === "approved" && Boolean(author.businessName);
-  const asStudio = ownTarget && verified && (req.body.targetType === "listing" || target.postedAs === "studio");
+  const asStudio = ownTarget && hasShop(author) && Boolean(author.businessName) && (req.body.targetType === "listing" || target.postedAs === "studio");
+  const identity = identityOf(author, asStudio ? "studio" : "self");
   const data = await commentModel.insert({
     targetType: req.body.targetType,
     targetId,
     authorId: me,
-    author: { name: asStudio ? author.businessName! : author.name, image: author.image ?? null, isArtist: author.role === "seller" && author.sellerStatus === "approved", asStudio },
+    author: { name: identity.name, image: identity.image, isArtist: identity.isArtist, asStudio },
     parentId,
     text: req.body.text,
     isHidden: false,

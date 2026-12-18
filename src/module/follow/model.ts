@@ -42,9 +42,19 @@ async function listPeople(ids: ObjectId[]) {
 async function suggestions(userId: ObjectId | null, exclude: ObjectId[], limit: number) {
   return users()
     .aggregate([
-      { $match: { _id: { $nin: [...exclude, ...(userId ? [userId] : [])] }, role: "seller", sellerStatus: "approved", isBanned: { $ne: true } } },
+      { $match: { _id: { $nin: [...exclude, ...(userId ? [userId] : [])] }, isBanned: { $ne: true }, $or: [{ role: "seller", sellerStatus: "approved" }, { artistVerified: true }] } },
       { $lookup: { from: "listings", let: { id: "$_id" }, pipeline: [{ $match: { $expr: { $eq: ["$sellerId", "$$id"] }, status: "approved" } }, { $count: "n" }], as: "works" } },
-      { $project: { name: 1, image: 1, businessName: 1, city: 1, followerCount: { $ifNull: ["$followerCount", 0] }, works: { $ifNull: [{ $first: "$works.n" }, 0] } } },
+      {
+        $project: {
+          name: 1,
+          image: 1,
+          city: 1,
+          hasShop: { $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] },
+          businessName: { $cond: [{ $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] }, "$businessName", null] },
+          followerCount: { $ifNull: ["$followerCount", 0] },
+          works: { $ifNull: [{ $first: "$works.n" }, 0] },
+        },
+      },
       { $sort: { followerCount: -1, works: -1 } },
       { $limit: limit },
     ])
