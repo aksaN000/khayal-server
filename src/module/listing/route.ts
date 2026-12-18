@@ -14,6 +14,7 @@ router.get("/mine", verifyToken, verifySeller, listingController.getMyListings);
 router.get("/admin/all", verifyToken, verifyAdmin, listingController.getAllForAdmin);
 router.get("/:id/similar", listingController.getSimilar);
 router.get("/:id", optionalUser, listingController.getListing);
+router.post("/:id/view", optionalUser, listingController.recordView);
 router.post("/", verifyToken, verifySeller, validateRequest(createListingSchema), listingController.createListing);
 router.patch("/:id", verifyToken, verifySeller, validateRequest(updateListingSchema), listingController.updateListing);
 router.delete("/:id", verifyToken, listingController.deleteListing);

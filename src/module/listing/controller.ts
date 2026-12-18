@@ -3,6 +3,7 @@ import type { Filter, Sort } from "mongodb";
 import type { ListingDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
+import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { categoryModel } from "../category/model.js";
 import { listingModel } from "./model.js";
@@ -126,8 +127,16 @@ async function getListing(req: Request, res: Response) {
   const isPublic = ["approved", "sold"].includes(listing.status) && !listing.seller.suspended;
   if (!isPublic && !isOwner && !isAdmin) throw new AppError(404, "This work could not be found");
 
-  if (isPublic && !isOwner) await listingModel.incrementViews(id);
   sendResponse(res, { message: "Listing retrieved", data: listing });
+}
+
+async function recordView(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  rateLimit(`view:${req.ip}:${String(id)}`, 1, 30 * 60 * 1000, "Already counted");
+  const listing = await listingModel.findById(id);
+  if (listing && ["approved", "sold"].includes(listing.status) && String(listing.sellerId) !== req.user?.id) await listingModel.incrementViews(id);
+  sendResponse(res, { message: "Thanks for looking" });
 }
 
 async function createListing(req: Request, res: Response) {
@@ -266,7 +275,7 @@ async function featureListing(req: Request, res: Response) {
   sendResponse(res, { message: req.body.isFeatured ? "The work is now featured" : "The work is no longer featured", data });
 }
 
-export const listingController = {
+export const listingController = { recordView,
   getListings,
   getMyListings,
   getAllForAdmin,
