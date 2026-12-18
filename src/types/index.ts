@@ -122,6 +122,9 @@ export type ListingDoc = {
   deliveryFee: number;
   rejectionReason: string | null;
   hold: { orderId: ObjectId; until: Date } | null;
+  appreciationCount?: number;
+  commentCount?: number;
+  approvedAt?: Date | null;
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -241,5 +244,72 @@ export type NotificationDoc = {
   message: string;
   link: string;
   read: boolean;
+  createdAt: Date;
+};
+
+export const POST_KINDS = ["process", "sketch", "finished", "visit", "thought"] as const;
+export type PostKind = (typeof POST_KINDS)[number];
+
+export type AuthorSnapshot = { id: ObjectId; name: string; image: string | null; businessName: string | null; isArtist: boolean; city: string | null };
+
+export type PostImage = { url: string; thumb?: string; width?: number; height?: number; label?: string; alt?: string };
+
+export type PostDoc = {
+  _id: ObjectId;
+  authorId: ObjectId;
+  author: AuthorSnapshot;
+  kind: PostKind;
+  caption: string;
+  images: PostImage[];
+  linkedListingId: ObjectId | null;
+  linkedListing: { title: string; price: number; image: string; status: string } | null;
+  appreciationCount: number;
+  commentCount: number;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  authorBanned?: boolean;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export const TARGET_TYPES = ["post", "listing"] as const;
+export type TargetType = (typeof TARGET_TYPES)[number];
+
+export type CommentDoc = {
+  _id: ObjectId;
+  targetType: TargetType;
+  targetId: ObjectId;
+  authorId: ObjectId;
+  author: { name: string; image: string | null; isArtist: boolean };
+  parentId: ObjectId | null;
+  text: string;
+  isHidden: boolean;
+  authorBanned?: boolean;
+  seed?: boolean;
+  createdAt: Date;
+};
+
+export type AppreciationDoc = { _id: ObjectId; userId: ObjectId; targetType: TargetType; targetId: ObjectId; seed?: boolean; createdAt: Date };
+
+export type FollowDoc = { _id: ObjectId; followerId: ObjectId; followingId: ObjectId; seed?: boolean; createdAt: Date };
+
+export const REPORT_TARGETS = ["post", "comment", "user", "listing", "message"] as const;
+export const REPORT_REASONS = ["spam", "abuse", "not-their-work", "inappropriate", "scam", "other"] as const;
+
+export type ReportDoc = {
+  _id: ObjectId;
+  reporterId: ObjectId;
+  reporter: { name: string };
+  targetType: (typeof REPORT_TARGETS)[number];
+  targetId: ObjectId;
+  reason: (typeof REPORT_REASONS)[number];
+  note: string;
+  snapshot: { text: string; image: string | null; authorId: ObjectId | null; authorName: string | null; link: string };
+  status: "open" | "actioned" | "dismissed";
+  action: "hidden" | "banned" | "dismissed" | null;
+  resolvedBy: ObjectId | null;
+  resolvedAt: Date | null;
+  seed?: boolean;
   createdAt: Date;
 };
