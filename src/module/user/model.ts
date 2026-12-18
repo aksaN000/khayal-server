@@ -36,6 +36,12 @@ function syncSellerSnapshot(user: UserDoc) {
 async function syncCommunity(user: UserDoc) {
   const banned = Boolean(user.isBanned);
   const hidden = Boolean(user.hidden);
+  if (!user.businessName) {
+    await Promise.all([
+      getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { postedAs: "self" } }),
+      getDB().collection("comments").updateMany({ authorId: user._id, "author.asStudio": true }, { $set: { "author.asStudio": false } }),
+    ]);
+  }
   const self = identityOf(user, "self");
   const studio = identityOf(user, "studio");
   await Promise.all([

@@ -4,6 +4,7 @@ import { APPLICATION_STATUSES, APPLICATION_TYPES } from "../../types/index.js";
 export const applySchema = z
   .object({
     type: z.enum(APPLICATION_TYPES, { error: "Choose verification or a shop" }).default("shop"),
+    sellAs: z.enum(["self", "studio"]).default("studio"),
     businessName: z.string().trim().min(2, "Enter your studio name").max(80, "Keep the studio name under 80 characters").optional(),
     businessDescription: z
       .string({ error: "Write your artist statement" })
@@ -17,7 +18,7 @@ export const applySchema = z
       .default([]),
     portfolioUrl: z.url("Enter a valid link").nullable().optional().or(z.literal("").transform(() => null)),
   })
-  .refine((value) => value.type === "verify" || Boolean(value.businessName), { message: "Enter your studio name", path: ["businessName"] });
+  .refine((value) => value.type === "verify" || value.sellAs === "self" || Boolean(value.businessName), { message: "Enter your studio name", path: ["businessName"] });
 
 export const reviewSchema = z
   .object({ decision: z.enum(["approve", "reject"], { error: "Choose approve or reject" }), reason: z.string().trim().max(500).optional() })

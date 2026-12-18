@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import type { Filter } from "mongodb";
 import type { UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
-import { hasShop, isVerifiedArtist, makesArt, personCard } from "../../utils/artist.js";
+import { hasShop, hasStudio, isVerifiedArtist, makesArt, personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { userModel } from "./model.js";
@@ -29,6 +29,7 @@ async function updateMe(req: Request, res: Response) {
   if (!current) throw new AppError(404, "Your account was not found");
   const changes = { ...req.body };
   if (current.role !== "seller") for (const field of SHOP_ONLY) delete changes[field];
+  if (changes.businessName === "") changes.businessName = null;
   if (!makesArt({ ...current, makesArt: changes.makesArt ?? current.makesArt })) for (const field of ARTIST_ONLY) delete changes[field];
   const user = await userModel.updateById(id, changes);
   if (!user) throw new AppError(404, "Your account was not found");
@@ -87,6 +88,7 @@ const ARTIST_FILTER: Filter<UserDoc> = {
   $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { makesArt: true }, { artistVerified: true }],
 };
 const SHOP_FILTER: Filter<UserDoc> = { role: "seller", sellerStatus: "approved" };
+const STUDIO_FILTER: Filter<UserDoc> = { ...SHOP_FILTER, businessName: { $type: "string", $ne: "" } };
 
 async function updateSettings(req: Request, res: Response) {
   const id = toObjectId(req.user!.id)!;
@@ -143,7 +145,7 @@ async function getDirectory(req: Request, res: Response) {
   const blocks = await blockSet(viewer);
   const and: Filter<UserDoc>[] = [{ isBanned: { $ne: true }, role: { $ne: "admin" }, hidden: { $ne: true }, ...(blocks.length ? { _id: { $nin: blocks } } : {}) }];
   if (query.type === "artists") and.push(ARTIST_FILTER);
-  if (query.type === "studios") and.push(SHOP_FILTER);
+  if (query.type === "studios") and.push(STUDIO_FILTER);
   if (query.verified) and.push({ $or: [{ artistVerified: true }, SHOP_FILTER] });
   if (query.q) {
     const pattern = new RegExp(escapeRegex(query.q), "i");
@@ -184,6 +186,7 @@ async function getPublicProfile(req: Request, res: Response) {
       isArtist: isVerifiedArtist(user),
       makesArt: artist,
       hasShop: shop,
+      hasStudio: hasStudio(user),
       businessName: shop ? (user.businessName ?? null) : null,
       portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,
       followerCount: user.followerCount ?? 0,

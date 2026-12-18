@@ -145,7 +145,7 @@ async function createListing(req: Request, res: Response) {
     sellerId,
     seller: {
       id: sellerId,
-      name: seller.name,
+      name: seller.businessName ?? seller.name,
       image: seller.image ?? null,
       businessName: seller.businessName ?? null,
       city: seller.city ?? null,

@@ -29,7 +29,7 @@ async function apply(req: Request, res: Response) {
     userId,
     type,
     applicant: { name: user.name, email: user.email, image: user.image ?? null },
-    businessName: type === "shop" ? req.body.businessName : null,
+    businessName: type === "shop" && req.body.sellAs === "studio" ? req.body.businessName : null,
     businessDescription: req.body.businessDescription,
     nidOrDocument: req.body.nidOrDocument ?? null,
     authorshipProof: req.body.authorshipProof,
@@ -94,7 +94,7 @@ async function review(req: Request, res: Response) {
   }
   const message = approve
     ? shop
-      ? `Welcome, ${label}. Your shop is open and you can now add works.`
+      ? `Welcome, ${label}. You can now offer your work${application.businessName ? ` as ${application.businessName}` : " under your own name"}.`
       : "You are now a verified artist. The tick shows on your profile and posts."
     : `Your ${shop ? "shop application" : "verification request"} needs changes: ${application.rejectionReason ?? "please see the note"}.`;
   const link = approve ? (shop ? "/dashboard/seller" : `/people/${String(application.userId)}`) : "/dashboard/user/become-seller";

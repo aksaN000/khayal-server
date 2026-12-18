@@ -39,7 +39,7 @@ const APPLICANTS: SampleApplicant[] = [
     type: "shop",
     name: "Mitu Sarkar",
     city: "Khulna",
-    businessName: "Golpata Ink",
+    businessName: null,
     businessDescription:
       "Pen and ink studies of the Sundarbans edge: golpata roofs, boats drying on mud banks, and the light just before the tide turns. I print small runs on cotton paper and sign each one.",
     portfolioUrl: "https://example.com/golpata-ink",
@@ -51,7 +51,7 @@ const APPLICANTS: SampleApplicant[] = [
     type: "shop",
     name: "Arif Hossain",
     city: "Sylhet",
-    businessName: "Tea Garden Watercolours",
+    businessName: null,
     businessDescription:
       "Loose watercolours painted on site in the tea gardens around Srimangal. Originals only, each one finished in a single sitting.",
     portfolioUrl: null,
