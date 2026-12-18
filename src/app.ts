@@ -9,6 +9,10 @@ import { artistRoutes } from "./module/artist/route.js";
 import { categoryRoutes } from "./module/category/route.js";
 import { contactRoutes } from "./module/contact/route.js";
 import { listingRoutes } from "./module/listing/route.js";
+import { notificationRoutes } from "./module/notification/route.js";
+import { orderRoutes } from "./module/order/route.js";
+import { paymentRoutes } from "./module/payment/route.js";
+import { reviewRoutes } from "./module/review/route.js";
 import { applicationRoutes } from "./module/sellerApplication/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
 import { userRoutes } from "./module/user/route.js";
@@ -19,7 +23,15 @@ app.set("trust proxy", 1);
 
 app.use(cors({ origin: clientOrigins() }));
 app.use("/uploads", uploadRoutes);
-app.use(express.json({ limit: "200kb" }));
+app.use(
+  express.json({
+    limit: "200kb",
+    verify: (req, _res, buffer) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buffer;
+    },
+  }),
+);
+app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 app.get("/", (_req, res) => {
   res.json({ success: true, message: "Khayal API is running", data: null });
@@ -31,6 +43,10 @@ app.use("/artists", artistRoutes);
 app.use("/categories", categoryRoutes);
 app.use("/contact", contactRoutes);
 app.use("/listings", listingRoutes);
+app.use("/notifications", notificationRoutes);
+app.use("/orders", orderRoutes);
+app.use("/payments", paymentRoutes);
+app.use("/reviews", reviewRoutes);
 app.use("/seller-applications", applicationRoutes);
 app.use("/users", userRoutes);
 app.use("/wishlist", wishlistRoutes);

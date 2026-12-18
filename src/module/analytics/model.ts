@@ -206,7 +206,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
   const db = getDB();
   const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events] = await Promise.all([
     metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range),
-    metric("orders", { sellerId, paymentStatus: "paid" }, { $multiply: ["$amount", 0.88] }, range),
+    metric("orders", { sellerId, paymentStatus: "paid" }, "$sellerEarning", range),
     metric("listings", { sellerId }, 1, range),
     db
       .collection("listings")
