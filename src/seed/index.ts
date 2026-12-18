@@ -58,11 +58,14 @@ function lowerFirst(value: string) {
 
 function describe(work: CatalogWork, framed: boolean, edition: string, size: { widthCm: number; heightCm: number }) {
   const maker = work.artist.startsWith("Unknown") ? "an unknown artist" : work.artist;
+  const medium = work.medium ? `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}` : "A work";
+  const date = work.date ? `, ${lowerFirst(work.date)}` : "";
+  const origin = work.origin ? `, ${work.origin.split(" (")[0]}` : "";
   const finish = framed
     ? "Framed in natural wood with a museum mat and glazing, ready to hang."
     : "Unframed, shipped flat between boards so you can frame it your way.";
   return [
-    `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}, ${lowerFirst(work.date)}, by ${maker}${work.origin ? `, ${work.origin.split(" (")[0]}` : ""}.`,
+    `${medium}${date}, by ${maker}${origin}.`,
     `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, numbered ${edition} in an edition of 25.`,
     finish,
     `The original is held by the ${work.holder}, which has released the image into the public domain.`,
@@ -161,7 +164,7 @@ async function seed() {
           year: new Date(now).getFullYear(),
           framed,
           edition,
-          original: { artist: work.artist, title: work.title, date: work.date, medium: work.medium, holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
+          original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
           deliveryFee: framed ? 180 : 120,
           rejectionReason: null,
           hold: null,
