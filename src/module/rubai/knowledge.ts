@@ -45,7 +45,7 @@ Profiles, privacy and settings
 
 Help for artists
 - In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.
-- To close an account, write to the team from the Contact page.
+- To close an account: Dashboard > Settings > Close account (/dashboard/user/settings for explorers and artists, /dashboard/seller/settings for shop owners). It needs the password (Google sign-ins leave it empty) and typing "close". Profile, posts, comments, appreciations, follows, saved works and notifications are deleted at once. Orders stay with the artist with the buyer's name and address removed; reviews show as "Former collector". It is refused while an order is on its way or a shop is open; then write to the team from the Contact page. Suggest downloading the data first from the Account section.
 
 Caring for works on paper
 - Hang away from direct sunlight and damp walls; keep humidity moderate. Dust frames with a soft dry cloth. Do not touch the paper surface. Store unframed prints flat in a folder or between acid-free boards.
