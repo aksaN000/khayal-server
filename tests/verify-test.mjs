@@ -1,0 +1,65 @@
+import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
+const tag = Date.now();
+const statement = "I draw the river boats near my home in ink on weekends, only for the joy of it.";
+const proof = { nidOrDocument: "https://example.com/nid.jpg", authorshipProof: ["https://example.com/a.jpg", "https://example.com/b.jpg"] };
+const email = `t.hobby.${tag}@example.com`;
+try {
+  const admin = await account(`t.adm.${tag}@example.com`);
+  await db.collection("user").updateOne({ email: admin }, { $set: { role: "admin" } });
+  const A = await token(admin);
+  const H = await token(await account(email));
+  const id = String((await db.collection("user").findOne({ email }))._id);
+
+  check("verify without proof -> 400", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement })).status === 400);
+  check("verify with short statement -> 400", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: "short", ...proof })).status === 400);
+  check("shop without studio name -> 400", (await call("POST", "/seller-applications", H, { type: "shop", businessDescription: statement, ...proof })).status === 400);
+  const sent = await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement, ...proof });
+  check("verify request -> 201", sent.status === 201 && sent.body.data.type === "verify" && sent.body.data.businessName === null);
+  check("applying switches on I make art", (await db.collection("user").findOne({ email })).makesArt === true);
+  check("can post as artist while waiting", (await call("POST", "/posts", H, { kind: "thought", caption: "Waiting to be verified, still drawing." })).body?.data?.author?.isArtist === false);
+  check("second request while waiting -> 409", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement, ...proof })).status === 409);
+  const filtered = (await call("GET", "/seller-applications?status=pending&type=verify&limit=50", A)).body.data.items;
+  check("admin filters by type", filtered.length > 0 && filtered.every((x) => x.type === "verify"));
+  const shops = (await call("GET", "/seller-applications?status=pending&type=shop&limit=50", A)).body.data.items;
+  check("shop filter excludes verification", !shops.some((x) => x.applicant.email === email));
+  const pending = filtered.find((x) => x.applicant.email === email);
+  check("approve verification -> 200", (await call("PATCH", `/seller-applications/${pending._id}/review`, A, { decision: "approve" })).status === 200);
+  const verified = await db.collection("user").findOne({ email });
+  check("verified hobbyist keeps explorer role", verified.artistVerified === true && verified.role === "user" && !verified.sellerStatus);
+  check("old post now shows the tick", (await db.collection("posts").findOne({ authorId: verified._id })).author.isArtist === true);
+  const H2 = await token(email);
+  const post = await call("POST", "/posts", H2, { kind: "sketch", caption: "A quick ink study of the ferry ghat." });
+  check("new post: verified artist, not studio", post.body?.data?.author?.isArtist === true && post.body.data.author.type === "artist");
+  check("cannot post as studio without a shop -> 403", [400, 403].includes((await call("POST", "/posts", H2, { postAs: "studio", kind: "thought", caption: "Pretending to be a studio here." })).status));
+  check("cannot list works without a shop -> 403", (await call("POST", "/listings", H2, { title: "x" })).status === 403);
+  const pub = (await call("GET", `/users/${id}/public`)).body.data;
+  check("public profile: verified artist, no shop", pub.isArtist === true && pub.makesArt === true && pub.hasShop === false && pub.businessName === null);
+  check("verify again -> 409", (await call("POST", "/seller-applications", H2, { type: "verify", businessDescription: statement, ...proof })).status === 409);
+  check("artist can set cover and portfolio", (await call("PATCH", "/users/me", H2, { profileCover: "https://example.com/c.jpg", coverImage: "https://example.com/s.jpg", portfolioUrl: "https://example.com/p" })).body?.data?.profileCover === "https://example.com/c.jpg");
+  check("but not a studio cover", !(await db.collection("user").findOne({ email })).coverImage);
+  check("but not a studio name", !(await call("PATCH", "/users/me", H2, { businessName: "Sneaky" })).body?.data?.businessName);
+  const suggestions = (await call("GET", "/follows/suggestions")).body.data;
+  check("suggestions can include verified hobbyists", Array.isArray(suggestions) && suggestions.every((s) => typeof s.verified === "boolean" && typeof s.reason === "string"));
+
+  const shop = await call("POST", "/seller-applications", H2, { type: "shop", businessName: "Ghat Ink", businessDescription: statement });
+  check("verified artist opens a shop without ID -> 201", shop.status === 201 && shop.body.data.nidOrDocument === null);
+  const sp = (await call("GET", "/seller-applications?status=pending&type=shop&limit=50", A)).body.data.items.find((x) => x.applicant.email === email);
+  check("approve shop -> 200", (await call("PATCH", `/seller-applications/${sp._id}/review`, A, { decision: "approve" })).status === 200);
+  const owner = await db.collection("user").findOne({ email });
+  check("now a seller with a shop", owner.role === "seller" && owner.sellerStatus === "approved" && owner.businessName === "Ghat Ink" && owner.artistVerified);
+  const H3 = await token(email);
+  const studioPost = await call("POST", "/posts", H3, { postAs: "studio", kind: "thought", caption: "First note from the new shop." });
+  check("can now post as studio", studioPost.body?.data?.author?.type === "studio" && studioPost.body.data.author.name === "Ghat Ink");
+  const self = (await call("GET", `/posts/feed?author=${id}&as=self&limit=20`)).body.data.items;
+  const studio = (await call("GET", `/posts/feed?author=${id}&as=studio&limit=20`)).body.data.items;
+  check("profile shows only personal posts", self.length === 2 && self.every((i) => i.post.postedAs !== "studio"));
+  check("studio page shows only studio posts", studio.length === 1 && studio[0].post.postedAs === "studio");
+  check("notifications for both decisions", (await db.collection("notifications").countDocuments({ userId: owner._id, type: "application_approved" })) === 2);
+} finally {
+  await cleanup(async (ids) => {
+    await db.collection("posts").deleteMany({ authorId: { $in: ids } });
+    await db.collection("notifications").deleteMany({ userId: { $in: ids } });
+    await db.collection("sellerApplications").deleteMany({ userId: { $in: ids } });
+  });
+  summary();
+}
