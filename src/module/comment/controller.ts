@@ -3,6 +3,7 @@ import { z } from "zod";
 import { TARGET_TYPES } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { hasShop } from "../../utils/artist.js";
+import { blockedBetween, blockSet } from "../../utils/privacy.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
@@ -21,6 +22,15 @@ async function addComment(req: Request, res: Response) {
   const me = toObjectId(req.user!.id)!;
   const author = await commentModel.findAuthor(me);
   if (!author || author.isBanned) throw new AppError(403, "Your account cannot comment right now");
+  if (!target.ownerId.equals(me)) {
+    if (await blockedBetween(me, target.ownerId)) throw new AppError(403, "You cannot comment here");
+    if (req.body.targetType === "post") {
+      const owner = await commentModel.findAuthor(target.ownerId);
+      const rule = owner?.commentsFrom ?? "everyone";
+      if (rule === "nobody") throw new AppError(403, "Comments are turned off for this post");
+      if (rule === "following" && !(await commentModel.ownerFollows(target.ownerId, me))) throw new AppError(403, "Only people this artist follows can comment here");
+    }
+  }
 
   let parentId = null;
   let parentAuthor = null;
@@ -57,7 +67,8 @@ async function addComment(req: Request, res: Response) {
 async function listComments(req: Request, res: Response) {
   const query = listSchema.parse(req.query);
   const isAdmin = req.user?.role === "admin";
-  const rows = await commentModel.forTarget(query.targetType, toObjectId(query.targetId)!, isAdmin);
+  const blocks = await blockSet(toObjectId(req.user?.id));
+  const rows = (await commentModel.forTarget(query.targetType, toObjectId(query.targetId)!, isAdmin)).filter((row) => !blocks.some((id) => id.equals(row.authorId)));
   sendResponse(res, { message: "Comments retrieved", data: rows });
 }
 

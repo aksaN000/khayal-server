@@ -32,7 +32,11 @@ async function remove(comment: CommentDoc) {
 }
 
 function findAuthor(id: ObjectId) {
-  return getDB().collection<UserDoc>("user").findOne({ _id: id }, { projection: { name: 1, image: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, isBanned: 1 } });
+  return getDB().collection<UserDoc>("user").findOne({ _id: id }, { projection: { name: 1, image: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, city: 1, showCity: 1, commentsFrom: 1, isBanned: 1 } });
 }
 
-export const commentModel = { insert, findById, forTarget, remove, findAuthor };
+function ownerFollows(ownerId: ObjectId, personId: ObjectId) {
+  return getDB().collection("follows").countDocuments({ followerId: ownerId, followingId: personId }, { limit: 1 }).then(Boolean);
+}
+
+export const commentModel = { insert, findById, forTarget, remove, findAuthor, ownerFollows };

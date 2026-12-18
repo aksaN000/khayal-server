@@ -1,23 +1,24 @@
 import type { Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
+import { visibleCity } from "../../utils/privacy.js";
 import type { AppreciationDoc, AuthorSnapshot, ListingDoc, PostDoc, TargetType, UserDoc } from "../../types/index.js";
 
 const posts = () => getDB().collection<PostDoc>("posts");
 const listings = () => getDB().collection<ListingDoc>("listings");
 const users = () => getDB().collection<UserDoc>("user");
 
-const VISIBLE: Filter<PostDoc> = { isHidden: { $ne: true }, authorBanned: { $ne: true } };
+const VISIBLE: Filter<PostDoc> = { isHidden: { $ne: true }, authorBanned: { $ne: true }, authorHidden: { $ne: true } };
 
 export function identityOf(user: UserDoc, as: "self" | "studio"): AuthorSnapshot {
   if (as === "studio" && hasShop(user) && user.businessName) {
-    return { id: user._id, name: user.businessName, image: user.image ?? null, businessName: user.businessName, isArtist: true, type: "studio", city: user.city ?? null };
+    return { id: user._id, name: user.businessName, image: user.image ?? null, businessName: user.businessName, isArtist: true, type: "studio", city: visibleCity(user) };
   }
-  return { id: user._id, name: user.name, image: user.image ?? null, businessName: null, isArtist: isVerifiedArtist(user), type: makesArt(user) ? "artist" : "member", city: user.city ?? null };
+  return { id: user._id, name: user.name, image: user.image ?? null, businessName: null, isArtist: isVerifiedArtist(user), type: makesArt(user) ? "artist" : "member", city: visibleCity(user) };
 }
 
 export async function authorSnapshot(id: ObjectId, as: "self" | "studio" = "self"): Promise<AuthorSnapshot | null> {
-  const user = await users().findOne({ _id: id }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, makesArt: 1, artistVerified: 1, city: 1, isBanned: 1 } });
+  const user = await users().findOne({ _id: id }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, makesArt: 1, artistVerified: 1, city: 1, showCity: 1, hidden: 1, isBanned: 1 } });
   if (!user || user.isBanned) return null;
   return identityOf(user, as);
 }
@@ -47,11 +48,12 @@ async function remove(id: ObjectId) {
   ]);
 }
 
-export type PostFilter = { kind?: PostDoc["kind"]; from?: "artist" | "studio"; as?: "self" | "studio" };
+export type PostFilter = { kind?: PostDoc["kind"]; from?: "artist" | "studio"; as?: "self" | "studio"; exclude?: ObjectId[] };
 
 const extra = (f: PostFilter = {}): Filter<PostDoc> => ({
   ...(f.kind ? { kind: f.kind } : {}),
   ...(f.from ? { "author.type": f.from } : {}),
+  ...(f.exclude?.length ? { authorId: { $nin: f.exclude } } : {}),
   ...(f.as === "studio" ? { postedAs: "studio" } : f.as === "self" ? { postedAs: { $ne: "studio" } } : {}),
 });
 
@@ -96,8 +98,9 @@ function popular(skip: number, limit: number, f: PostFilter = {}) {
     .toArray();
 }
 
-function byAuthor(authorId: ObjectId, skip: number, limit: number, f: PostFilter = {}) {
-  const filter: Filter<PostDoc> = { ...VISIBLE, ...extra(f), authorId };
+function byAuthor(authorId: ObjectId, skip: number, limit: number, f: PostFilter = {}, owner = false) {
+  const base: Filter<PostDoc> = owner ? { isHidden: { $ne: true }, authorBanned: { $ne: true } } : VISIBLE;
+  const filter: Filter<PostDoc> = { ...base, ...extra(f), authorId };
   return Promise.all([posts().find(filter).sort({ pinned: -1, createdAt: -1 }).skip(skip).limit(limit).toArray(), posts().countDocuments(filter)]);
 }
 

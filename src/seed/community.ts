@@ -68,7 +68,17 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
   const people = await users.find({ $or: [{ email: /\.(collector|applicant)@sample\.khayal\.art$/ }, { email: { $in: ["demo.user@khayal.art", "demo.artist@khayal.art"] } }] }).toArray();
   const byEmail = (email: string) => people.find((person) => person.email === email);
   const writer = (key: string) => byEmail(`${key}.collector@sample.khayal.art`) ?? byEmail(`${key}.applicant@sample.khayal.art`);
-  const collectors = people.filter((person) => person.email.endsWith(".collector@sample.khayal.art"));
+  const privacy: Record<string, Partial<UserDoc>> = {
+    "priya.collector@sample.khayal.art": { followingPublic: false, showCity: false },
+    "tanjim.collector@sample.khayal.art": { hidden: true },
+    "lamia.collector@sample.khayal.art": { commentsFrom: "following" },
+  };
+  for (const person of people) {
+    const set = { hidden: false, followersPublic: true, followingPublic: true, showCity: true, commentsFrom: "everyone" as const, blocked: [], ...privacy[person.email] };
+    await users.updateOne({ _id: person._id }, { $set: set });
+    Object.assign(person, set);
+  }
+  const collectors = people.filter((person) => person.email.endsWith(".collector@sample.khayal.art") && !person.hidden);
   const demoUser = byEmail("demo.user@khayal.art");
   const studioUsers = new Map<Studio, UserDoc>();
   for (const key of ["rong", "nodi", "shilpa", "alo"] as Studio[]) {

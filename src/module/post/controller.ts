@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
 import type { ListingDoc, PostDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
+import { blockedBetween, blockSet } from "../../utils/privacy.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
@@ -119,7 +120,8 @@ async function getPost(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid post id");
   const post = await postModel.findById(id);
   const canSeeHidden = req.user && (req.user.role === "admin" || post?.authorId.equals(req.user.id));
-  if (!post || ((post.isHidden || post.authorBanned) && !canSeeHidden)) throw new AppError(404, "This post could not be found");
+  if (!post || ((post.isHidden || post.authorBanned || post.authorHidden) && !canSeeHidden)) throw new AppError(404, "This post could not be found");
+  if (req.user && (await blockedBetween(toObjectId(req.user.id)!, post.authorId))) throw new AppError(404, "This post could not be found");
   if (!req.user || !post.authorId.equals(req.user.id)) {
     await postModel.addView(id);
     post.views = (post.views ?? 0) + 1;
@@ -132,16 +134,20 @@ async function getFeed(req: Request, res: Response) {
   const query = feedQuerySchema.parse(req.query);
   const viewer = toObjectId(req.user?.id);
 
+  const blocks = await blockSet(viewer);
   if (query.author) {
     const author = toObjectId(query.author)!;
-    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from, as: query.as });
+    const empty = { items: [], meta: { page: 1, limit: query.limit, total: 0, totalPages: 1 } };
+    if (blocks.some((id) => id.equals(author))) return sendResponse(res, { message: "Posts retrieved", data: empty });
+    const owner = viewer ? viewer.equals(author) : false;
+    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from, as: query.as }, owner);
     const items = (await decorate(rows, viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Posts retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
     return;
   }
 
   if (query.tab === "discover" || !viewer) {
-    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, from: query.from });
+    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, from: query.from, exclude: blocks });
     const items = (await decorate(rows.slice(0, query.limit), viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Discover", data: { items, nextPage: rows.length > query.limit ? query.page + 1 : null } });
     return;
