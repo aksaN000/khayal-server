@@ -1,0 +1,118 @@
+import type { Filter, ObjectId, Sort, UpdateFilter } from "mongodb";
+import { getDB } from "../../config/db.js";
+import type { ListingDoc, OrderDoc, OrderEvent, UserDoc } from "../../types/index.js";
+
+const orders = () => getDB().collection<OrderDoc>("orders");
+const listings = () => getDB().collection<ListingDoc>("listings");
+const users = () => getDB().collection<UserDoc>("user");
+
+async function insert(doc: Omit<OrderDoc, "_id"> & { _id: ObjectId }) {
+  await orders().insertOne(doc as OrderDoc);
+  return doc as OrderDoc;
+}
+
+function findById(id: ObjectId) {
+  return orders().findOne({ _id: id });
+}
+
+function findOpenCheckout(buyerId: ObjectId, listingId: ObjectId, now: Date) {
+  return orders().findOne({ buyerId, listingId, status: "pending", holdUntil: { $gt: now } });
+}
+
+function countOpenCheckouts(buyerId: ObjectId, now: Date) {
+  return orders().countDocuments({ buyerId, status: "pending", holdUntil: { $gt: now } });
+}
+
+async function findMany(filter: Filter<OrderDoc>, sort: Sort, skip: number, limit: number) {
+  const [items, total] = await Promise.all([orders().find(filter).sort(sort).skip(skip).limit(limit).toArray(), orders().countDocuments(filter)]);
+  return { items, total };
+}
+
+function transition(id: ObjectId, match: Filter<OrderDoc>, set: Partial<OrderDoc>, event: OrderEvent, extra: UpdateFilter<OrderDoc> = {}) {
+  return orders().findOneAndUpdate(
+    { _id: id, ...match },
+    { ...extra, $set: { ...set, updatedAt: event.at }, $push: { timeline: event } },
+    { returnDocument: "after" },
+  );
+}
+
+function update(id: ObjectId, set: Partial<OrderDoc>) {
+  return orders().findOneAndUpdate({ _id: id }, { $set: { ...set, updatedAt: new Date() } }, { returnDocument: "after" });
+}
+
+function findListing(id: ObjectId) {
+  return listings().findOne({ _id: id });
+}
+
+function findUser(id: ObjectId) {
+  return users().findOne({ _id: id });
+}
+
+const holdFree = (orderId: ObjectId, now: Date): Filter<ListingDoc> => ({
+  $or: [{ hold: null }, { hold: { $exists: false } }, { "hold.until": { $lte: now } }, { "hold.orderId": orderId }],
+});
+
+function claimListing(listingId: ObjectId, orderId: ObjectId, until: Date, now: Date) {
+  return listings().findOneAndUpdate(
+    { _id: listingId, status: "approved", "seller.suspended": { $ne: true }, ...holdFree(orderId, now) },
+    { $set: { hold: { orderId, until } } },
+    { returnDocument: "after" },
+  );
+}
+
+function releaseListing(listingId: ObjectId, orderId: ObjectId) {
+  return listings().updateOne({ _id: listingId, "hold.orderId": orderId }, { $set: { hold: null } });
+}
+
+function markListingSold(listingId: ObjectId, orderId: ObjectId, now: Date) {
+  return listings().findOneAndUpdate(
+    { _id: listingId, status: "approved", ...holdFree(orderId, now) },
+    { $set: { status: "sold", hold: null, isFeatured: false, updatedAt: now } },
+    { returnDocument: "after" },
+  );
+}
+
+function relistListing(listingId: ObjectId) {
+  return listings().updateOne({ _id: listingId, status: "sold" }, { $set: { status: "approved", hold: null, updatedAt: new Date() } });
+}
+
+async function expireCheckouts(now: Date) {
+  const stale = await orders().find({ status: "pending", holdUntil: { $lte: now } }, { projection: { _id: 1, listingId: 1 } }).toArray();
+  if (stale.length === 0) return 0;
+  await orders().updateMany(
+    { _id: { $in: stale.map((order) => order._id) }, status: "pending" },
+    {
+      $set: { status: "cancelled", paymentStatus: "failed", holdUntil: null, updatedAt: now },
+      $push: { timeline: { status: "cancelled", at: now, note: "The 30 minute checkout ended without payment, so the work was released", by: "system" } },
+    },
+  );
+  await listings().updateMany({ "hold.until": { $lte: now } }, { $set: { hold: null } });
+  return stale.length;
+}
+
+function findUnshippedSince(before: Date) {
+  return orders().find({ status: "confirmed", paymentStatus: "paid", paidAt: { $lte: before } }).toArray();
+}
+
+function findShippedSince(before: Date) {
+  return orders().find({ status: "shipped", shippedAt: { $lte: before }, problem: null }).toArray();
+}
+
+export const orderModel = {
+  insert,
+  findById,
+  findOpenCheckout,
+  countOpenCheckouts,
+  findMany,
+  transition,
+  update,
+  findListing,
+  findUser,
+  claimListing,
+  releaseListing,
+  markListingSold,
+  relistListing,
+  expireCheckouts,
+  findUnshippedSince,
+  findShippedSince,
+};

@@ -1,0 +1,146 @@
+import type { Request, Response } from "express";
+import type { Filter, Sort } from "mongodb";
+import { env } from "../../config/env.js";
+import type { OrderDoc } from "../../types/index.js";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { rateLimit } from "../../utils/rateLimit.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { orderModel } from "./model.js";
+import {
+  cancelCheckout,
+  cancelPaidOrder,
+  confirmDelivery,
+  decideProblem,
+  refundByAdmin,
+  replyToProblem,
+  reportProblem,
+  runProtection,
+  shipOrder,
+  startCheckout,
+} from "./service.js";
+import { type OrderListQuery, orderListSchema } from "./validation.js";
+
+const SORTS: Record<OrderListQuery["sort"], Sort> = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  "amount-desc": { amount: -1, createdAt: -1 },
+  "amount-asc": { amount: 1, createdAt: -1 },
+};
+
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+type Side = "buyer" | "seller" | "admin";
+
+async function loadOrder(req: Request, allowed: Side[]) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid order id");
+  const order = await orderModel.findById(id);
+  if (!order) throw new AppError(404, "This order could not be found");
+  const me = req.user!;
+  const side: Side | null =
+    me.role === "admin" ? "admin" : order.buyerId.equals(me.id) ? "buyer" : order.sellerId.equals(me.id) && order.paymentStatus !== "unpaid" && order.paymentStatus !== "failed" ? "seller" : null;
+  if (!side) throw new AppError(404, "This order could not be found");
+  if (!allowed.includes(side)) throw new AppError(403, "You cannot do this on this order");
+  return { order, side };
+}
+
+async function list(res: Response, query: OrderListQuery, base: Filter<OrderDoc>, message: string) {
+  await runProtection();
+  const filter: Filter<OrderDoc> = { ...base };
+  if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+  if (query.from || query.to) filter.createdAt = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
+  if (query.search) {
+    const term = query.search.replace(/^KH-/i, "");
+    const text = new RegExp(escape(query.search), "i");
+    filter.$or = [
+      { "buyer.name": text },
+      { "buyer.email": text },
+      { "seller.name": text },
+      { "seller.businessName": text },
+      { "listing.title": text },
+      ...(/^[a-f\d]{4,24}$/i.test(term) ? [{ $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: `${term}$`, options: "i" } } }] : []),
+    ];
+  }
+  const skip = (query.page - 1) * query.limit;
+  const { items, total } = await orderModel.findMany(filter, SORTS[query.sort], skip, query.limit);
+  sendResponse(res, { message, data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
+}
+
+async function checkout(req: Request, res: Response) {
+  rateLimit(`checkout:${req.user!.id}`, 10, 10 * 60 * 1000, "Too many checkout attempts. Please wait a few minutes.");
+  const data = await startCheckout(req.user!, req.body);
+  sendResponse(res, { statusCode: 201, message: "The work is held for you for 30 minutes", data });
+}
+
+async function abandon(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["buyer"]);
+  if (order.status === "pending") await cancelCheckout(order, "The buyer left the payment page");
+  sendResponse(res, { message: "The checkout was cancelled and the work released" });
+}
+
+async function getMine(req: Request, res: Response) {
+  const query = orderListSchema.parse(req.query);
+  const base: Filter<OrderDoc> = { buyerId: toObjectId(req.user!.id)! };
+  if (!query.paymentStatus) base.paymentStatus = { $ne: "failed" };
+  await list(res, query, base, "Your orders retrieved");
+}
+
+async function getSales(req: Request, res: Response) {
+  const query = orderListSchema.parse(req.query);
+  await list(res, query, { sellerId: toObjectId(req.user!.id)!, paymentStatus: { $in: ["paid", "refunded"] } }, "Your sales retrieved");
+}
+
+async function getAll(req: Request, res: Response) {
+  await list(res, orderListSchema.parse(req.query), {}, "All orders retrieved");
+}
+
+async function getOne(req: Request, res: Response) {
+  await runProtection();
+  const { order, side } = await loadOrder(req, ["buyer", "seller", "admin"]);
+  sendResponse(res, { message: "Order retrieved", data: { ...order, viewerSide: side } });
+}
+
+async function ship(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["seller"]);
+  sendResponse(res, { message: "Marked as shipped. The buyer has been told.", data: await shipOrder(order, req.body.courier, req.body.trackingNote) });
+}
+
+async function deliver(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["buyer"]);
+  sendResponse(res, { message: "Thank you for confirming. You can now review the studio.", data: await confirmDelivery(order, "buyer") });
+}
+
+async function cancel(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["buyer"]);
+  sendResponse(res, { message: "The order was cancelled and fully refunded", data: await cancelPaidOrder(order, "buyer", "The buyer cancelled before the work was shipped") });
+}
+
+async function refund(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["admin"]);
+  sendResponse(res, { message: "The refund was sent", data: await refundByAdmin(order, req.body.amount, req.body.note) });
+}
+
+async function problem(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["buyer"]);
+  sendResponse(res, { message: "Problem reported. The studio can reply, and our team will decide.", data: await reportProblem(order, req.body.reason, req.body.photos) });
+}
+
+async function reply(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["seller"]);
+  sendResponse(res, { message: "Your reply was added", data: await replyToProblem(order, req.body.reply) });
+}
+
+async function decide(req: Request, res: Response) {
+  const { order } = await loadOrder(req, ["admin"]);
+  sendResponse(res, { message: "The decision was saved and both sides were told", data: await decideProblem(order, req.body.outcome, req.body.amount, req.body.note) });
+}
+
+async function runJobs(req: Request, res: Response) {
+  const secret = env.cronSecret();
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new AppError(401, "Not allowed");
+  sendResponse(res, { message: "Protection jobs finished", data: await runProtection(true) });
+}
+
+export const orderController = { checkout, abandon, getMine, getSales, getAll, getOne, ship, deliver, cancel, refund, problem, reply, decide, runJobs };
