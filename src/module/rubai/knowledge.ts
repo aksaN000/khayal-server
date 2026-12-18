@@ -29,7 +29,7 @@ Collecting and orders
 - After delivery the buyer can leave one review per order. Orders, receipts and reviews are in the buyer's dashboard.
 
 Feed and community
-- The Feed has two tabs: Following (posts and new works from people you follow) and Discover (popular posts from everyone, with a Follow link next to people you do not follow yet).
+- The Feed has two tabs: Following (posts and new works from people you follow) and Discover (posts from everyone, with a Follow link next to people you do not follow yet). For signed-in people Discover is ordered by taste: the artists whose work they appreciate, save or buy, the kinds of posts they enjoy, and who the people they follow follow; a short line says why a post is there, and no single artist fills the page. "Personalised suggestions" in Settings turns this off and shows what is popular instead.
 - Filters: from everyone, artists or studios, and by kind of post: Process, Sketch, Finished work, Exhibition visit, Thought, or Other (artists can name their own kind, such as "Studio life" or "Class notes").
 - A post can be words only or up to 6 photos with step labels; process posts can be compared side by side. Artists can link one of their own works, edit, pin and delete their posts.
 - People can appreciate, comment and reply, and report anything that breaks the rules. "Suggested for you" picks artists from the works someone saves, buys and appreciates and from who the people they follow follow; it can be turned off in Settings.
