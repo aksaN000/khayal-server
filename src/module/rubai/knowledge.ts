@@ -39,13 +39,19 @@ Shows
 
 Profiles, privacy and settings
 - Artist profiles show posts, and for sellers under their own name also works, sold-out editions and reviews. Followers and following lists open from the counts.
-- Dashboard > Settings has: hidden profile (nobody can see or follow you, and you cannot follow anyone; studios with an open shop stay visible), show or hide who follows you and who you follow, show or hide your city, who can comment on your posts (everyone, people you follow, or no one), personalised suggestions, blocking, notification choices, change password, sign out of other devices, download your data, and theme.
+- Dashboard > Settings has: hidden profile (nobody can see or follow you, and you cannot follow anyone; studios with an open shop stay visible), show or hide who follows you and who you follow, show or hide your city, who can comment on your posts and who can message you (each: everyone, people you follow, or no one), personalised suggestions, blocking, notification choices, change password, sign out of other devices, download your data, and theme.
 - Blocked people cannot see your profile or posts, follow you or comment, and you stop seeing theirs.
 - Visitors can choose from many calm colour themes with the theme button in the header.
+- To close an account: Dashboard > Settings > Close account (/dashboard/user/settings for explorers and artists, /dashboard/seller/settings for shop owners). It needs the password (Google sign-ins leave it empty) and typing "close". Profile, posts, comments, appreciations, follows, saved works and notifications are deleted at once. Orders stay with the artist with the buyer's name and address removed; reviews show as "Former collector". It is refused while an order is on its way or a shop is open; then write to the team from the Contact page. Suggest downloading the data first from the Account section.
+
+Messages
+- Private one-to-one conversations live at /messages (the speech bubble in the header; on phones it is in the account menu). Start one with "Message" on someone's profile, or "Ask the artist" / "Ask the studio" on a work, which attaches the work to the message.
+- New messages arrive within a few seconds while the page is open, the header shows how many conversations are unread, and "Seen" shows when the other person has read your last message.
+- "Who can message me" in Settings applies to new conversations. Asking an artist about one of their own works is always allowed, and existing conversations carry on. Blocking stops messages both ways. A hidden profile cannot start new conversations.
+- Never pay or share bank details in messages; every purchase goes through checkout so the buyer is protected.
 
 Help for artists
 - In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.
-- To close an account: Dashboard > Settings > Close account (/dashboard/user/settings for explorers and artists, /dashboard/seller/settings for shop owners). It needs the password (Google sign-ins leave it empty) and typing "close". Profile, posts, comments, appreciations, follows, saved works and notifications are deleted at once. Orders stay with the artist with the buyer's name and address removed; reviews show as "Former collector". It is refused while an order is on its way or a shop is open; then write to the team from the Contact page. Suggest downloading the data first from the Account section.
 
 Caring for works on paper
 - Hang away from direct sunlight and damp walls; keep humidity moderate. Dust frames with a soft dry cloth. Do not touch the paper surface. Store unframed prints flat in a folder or between acid-free boards.
