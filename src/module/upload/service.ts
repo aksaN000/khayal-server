@@ -8,10 +8,17 @@ async function uploadToImgbb(dataUrl: string) {
   const form = new FormData();
   form.append("image", dataUrl.slice(dataUrl.indexOf(",") + 1));
   const response = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, { method: "POST", body: form });
-  const body = (await response.json().catch(() => null)) as { data?: { url?: string; display_url?: string } } | null;
+  const body = (await response.json().catch(() => null)) as {
+    data?: { url?: string; display_url?: string; width?: string | number; height?: string | number; medium?: { url?: string } };
+  } | null;
   const url = body?.data?.display_url ?? body?.data?.url;
   if (!response.ok || !url) throw new AppError(502, "The image could not be uploaded. Please try again");
-  return url;
+  return {
+    url,
+    thumb: body?.data?.medium?.url ?? url,
+    width: Number(body?.data?.width) || undefined,
+    height: Number(body?.data?.height) || undefined,
+  };
 }
 
 export const uploadService = { uploadToImgbb };

@@ -19,6 +19,7 @@ type CatalogWork = {
   license: string;
   category: string;
   image: string;
+  thumb: string;
   width: number;
   height: number;
   tags: string[];
@@ -83,7 +84,7 @@ async function seed() {
   for (const studio of SEED_STUDIOS) {
     const id = stableId(`studio:${studio.key}`);
     const firstWork = catalog.find((work) => studio.categories.includes(work.category));
-    const image = firstWork?.image ?? null;
+    const image = firstWork?.thumb ?? null;
     await users.updateOne(
       { _id: id },
       {
@@ -91,7 +92,7 @@ async function seed() {
           name: studio.name,
           email: `${studio.key}.studio@sample.khayal.art`,
           image,
-          coverImage: image,
+          coverImage: firstWork?.image ?? null,
           role: "seller",
           sellerStatus: "approved",
           businessName: studio.businessName,
@@ -117,7 +118,7 @@ async function seed() {
     await categories.updateOne(
       { _id: id },
       {
-        $set: { name: category.name, slug: category.slug, description: category.description, image: cover?.image ?? "", isActive: true, seed: true, updatedAt: new Date(now) },
+        $set: { name: category.name, slug: category.slug, description: category.description, image: cover?.thumb ?? "", isActive: true, seed: true, updatedAt: new Date(now) },
         $setOnInsert: { createdAt: new Date(now - 150 * DAY) },
       },
       { upsert: true },
@@ -146,7 +147,7 @@ async function seed() {
         $set: {
           title: work.title,
           description: describe(work, framed, edition, size),
-          images: [{ url: work.image, width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
+          images: [{ url: work.image, thumb: work.thumb, width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
           price: priceFor(work, framed, longSide),
           categoryId: categoryIds.get(work.category)!,
           category: { name: category.name, slug: category.slug },
