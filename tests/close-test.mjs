@@ -66,6 +66,13 @@ try {
   check("wrong password -> refused", (await closeAccount(a.cookie, { password: "Wrongpass1" })).status >= 400);
   check("wrong password leaves the account", Boolean(await db.collection("user").findOne({ _id: id.a })));
 
+  // the shared demo account is locked
+  const demo = await cookieFor("demo.user@khayal.art", "Viewer123");
+  check("demo account cannot be closed", (await closeAccount(demo.cookie, { password: "Viewer123" })).status === 403);
+  const pw = await fetch(`${CLIENT}/api/auth/change-password`, { method: "POST", headers: { "Content-Type": "application/json", Origin: CLIENT, cookie: demo.cookie }, body: JSON.stringify({ currentPassword: "Viewer123", newPassword: "Changed123" }) });
+  check("demo password cannot be changed", pw.status === 403);
+  check("demo account still signs in", (await cookieFor("demo.user@khayal.art", "Viewer123")).status === 200);
+
   // closing for real
   const done = await closeAccount(a.cookie, { password: "Testpass1" });
   check("close account -> 200", done.status === 200 && done.body?.success === true, JSON.stringify(done));

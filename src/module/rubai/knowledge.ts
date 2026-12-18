@@ -49,6 +49,7 @@ Messages
 - New messages arrive within a few seconds while the page is open, the header shows how many conversations are unread, and "Seen" shows when the other person has read your last message.
 - "Who can message me" in Settings applies to new conversations. Asking an artist about one of their own works is always allowed, and existing conversations carry on. Blocking stops messages both ways. A hidden profile cannot start new conversations.
 - Never pay or share bank details in messages; every purchase goes through checkout so the buyer is protected.
+- The demo explorer and demo artist on the login page are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
 
 Help for artists
 - In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.
