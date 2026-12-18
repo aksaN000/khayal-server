@@ -18,10 +18,15 @@ async function getSellerOverview(req: Request, res: Response) {
   sendResponse(res, { message: "Studio overview", data });
 }
 
+async function getMyOverview(req: Request, res: Response) {
+  const data = await analyticsModel.userOverview(toObjectId(req.user!.id)!);
+  sendResponse(res, { message: "Your overview", data });
+}
+
 async function getBadges(req: Request, res: Response) {
   const role = req.user!.role === "seller" && req.user!.sellerStatus !== "approved" ? "user" : req.user!.role;
   const data = await analyticsModel.badges(role, toObjectId(req.user!.id)!);
   sendResponse(res, { message: "Menu counts", data });
 }
 
-export const analyticsController = { getAdminOverview, getSellerOverview, getBadges };
+export const analyticsController = { getAdminOverview, getSellerOverview, getMyOverview, getBadges };

@@ -272,6 +272,72 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
   };
 }
 
+async function userOverview(userId: ObjectId) {
+  const db = getDB();
+  const user = await db.collection("user").findOne({ _id: userId }, { projection: { wishlist: 1, image: 1, city: 1, phone: 1, address: 1, role: 1 } });
+  const saved: ObjectId[] = user?.wishlist ?? [];
+  const [orderStatus, spend, recentOrders, reviews, taste, savedTotals, application] = await Promise.all([
+    db
+      .collection("orders")
+      .aggregate([{ $match: { buyerId: userId } }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }])
+      .toArray(),
+    metric("orders", { buyerId: userId, paymentStatus: "paid" }, "$amount", "12m"),
+    db
+      .collection("orders")
+      .find({ buyerId: userId }, { projection: { "listing.title": 1, "listing.image": 1, amount: 1, status: 1, createdAt: 1 } })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .toArray(),
+    db.collection("reviews").countDocuments({ reviewerId: userId }),
+    db
+      .collection("listings")
+      .aggregate([
+        { $match: { _id: { $in: saved } } },
+        { $group: { _id: "$category.name", n: { $sum: 1 } } },
+        { $sort: { n: -1 } },
+        { $project: { _id: 0, name: "$_id", n: 1 } },
+      ])
+      .toArray(),
+    db
+      .collection("listings")
+      .aggregate([
+        { $match: { _id: { $in: saved } } },
+        {
+          $group: {
+            _id: null,
+            value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } },
+            available: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+            gone: { $sum: { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] } },
+            studios: { $addToSet: "$sellerId" },
+          },
+        },
+        { $project: { _id: 0, value: 1, available: 1, gone: 1, studios: { $size: "$studios" } } },
+      ])
+      .toArray(),
+    db.collection("sellerApplications").findOne({ userId }, { sort: { createdAt: -1 }, projection: { businessName: 1, status: 1, rejectionReason: 1, createdAt: 1 } }),
+  ]);
+  const count = (statuses: string[]) => orderStatus.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row.n, 0);
+  const orders = orderStatus.reduce((sum, row) => sum + row.n, 0);
+  const { keys } = bucketKeys("12m");
+  const journey = [
+    { key: "photo", label: "Add a profile photo", done: Boolean(user?.image), href: "/dashboard/user/profile" },
+    { key: "city", label: "Add your city and address for delivery", done: Boolean(user?.city && user?.address), href: "/dashboard/user/profile" },
+    { key: "save", label: "Save a work you love", done: saved.length > 0, href: "/listings" },
+    { key: "order", label: "Bring home your first work", done: orders > 0, href: "/listings" },
+    { key: "review", label: "Leave a review for a studio", done: reviews > 0, href: "/dashboard/user/orders" },
+  ];
+  return {
+    orders: { total: orders, inProgress: count(["pending", "confirmed", "shipped"]), toConfirm: count(["shipped"]), delivered: count(["delivered", "completed"]) },
+    spend: { ...spend, series: fill(spend.series, keys) },
+    reviews,
+    saved: { count: saved.length, ...(savedTotals[0] ?? { value: 0, available: 0, gone: 0, studios: 0 }) },
+    taste,
+    recentOrders,
+    application,
+    journey,
+  };
+}
+
 async function badges(role: string, userId: ObjectId) {
   const db = getDB();
   if (role === "admin") {
@@ -295,4 +361,4 @@ async function badges(role: string, userId: ObjectId) {
   return { "/dashboard/user/orders": toConfirm };
 }
 
-export const analyticsModel = { adminOverview, sellerOverview, badges };
+export const analyticsModel = { adminOverview, sellerOverview, userOverview, badges };
