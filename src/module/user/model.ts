@@ -1,6 +1,7 @@
 import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { AppError } from "../../utils/AppError.js";
+import { CARD_FIELDS } from "../../utils/artist.js";
 import { identityOf } from "../post/model.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 
@@ -34,11 +35,12 @@ function syncSellerSnapshot(user: UserDoc) {
 
 async function syncCommunity(user: UserDoc) {
   const banned = Boolean(user.isBanned);
+  const hidden = Boolean(user.hidden);
   const self = identityOf(user, "self");
   const studio = identityOf(user, "studio");
   await Promise.all([
-    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned } }),
-    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned } }),
+    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned, authorHidden: hidden } }),
+    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned, authorHidden: hidden } }),
     getDB()
       .collection("comments")
       .updateMany({ authorId: user._id, "author.asStudio": true }, { $set: { "author.name": studio.name, "author.image": studio.image, "author.isArtist": studio.isArtist, authorBanned: banned } }),
@@ -78,8 +80,61 @@ async function activity(id: ObjectId) {
   return { orders, listingCount };
 }
 
+async function exportFor(id: ObjectId) {
+  const db = getDB();
+  const hide = { projection: { embedding: 0 } };
+  const [profile, posts, comments, following, followers, orders, reviews, applications, notifications] = await Promise.all([
+    users().findOne({ _id: id }, { projection: { seed: 0 } }),
+    db.collection("posts").find({ authorId: id }).toArray(),
+    db.collection("comments").find({ authorId: id }).toArray(),
+    db.collection("follows").find({ followerId: id }, { projection: { followingId: 1, createdAt: 1 } }).toArray(),
+    db.collection("follows").countDocuments({ followingId: id }),
+    db.collection("orders").find({ buyerId: id }).toArray(),
+    db.collection("reviews").find({ reviewerId: id }).toArray(),
+    db.collection("sellerApplications").find({ userId: id }, { projection: { nidOrDocument: 0 } }).toArray(),
+    db.collection("notifications").find({ userId: id }).sort({ createdAt: -1 }).limit(200).toArray(),
+  ]);
+  const works = await db.collection("listings").find({ sellerId: id }, hide).toArray();
+  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, orders, reviews, applications, notifications };
+}
+
+function addBlock(id: ObjectId, target: ObjectId) {
+  return users().updateOne({ _id: id }, { $addToSet: { blocked: target } });
+}
+
+function removeBlock(id: ObjectId, target: ObjectId) {
+  return users().updateOne({ _id: id }, { $pull: { blocked: target } });
+}
+
+function cardsByIds(ids: ObjectId[]) {
+  return users().find({ _id: { $in: ids } }, { projection: CARD_FIELDS }).toArray();
+}
+
+async function directory(filter: Filter<UserDoc>, sort: "followers" | "newest" | "name", skip: number, limit: number) {
+  const order: Record<string, 1 | -1> = sort === "name" ? { name: 1, _id: 1 } : sort === "newest" ? { createdAt: -1, _id: -1 } : { followerCount: -1, createdAt: -1, _id: -1 };
+  const [result] = await users()
+    .aggregate<{ items: (UserDoc & { works: number })[]; total: { n: number }[] }>([
+      { $match: filter },
+      {
+        $facet: {
+          items: [
+            { $sort: order },
+            { $skip: skip },
+            { $limit: limit },
+            { $project: CARD_FIELDS },
+            { $lookup: { from: "listings", let: { id: "$_id" }, pipeline: [{ $match: { $expr: { $eq: ["$sellerId", "$$id"] }, status: "approved" } }, { $count: "n" }], as: "works" } },
+            { $set: { works: { $ifNull: [{ $first: "$works.n" }, 0] } } },
+          ],
+          total: [{ $count: "n" }],
+        },
+      },
+    ])
+    .toArray();
+  return { items: result?.items ?? [], total: result?.total[0]?.n ?? 0 };
+}
+
 function isFollowing(followerId: ObjectId, followingId: ObjectId) {
   return getDB().collection("follows").countDocuments({ followerId, followingId }, { limit: 1 }).then(Boolean);
 }
 
-export const userModel = { isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };
+export const userModel = { exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };

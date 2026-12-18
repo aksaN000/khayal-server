@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COMMENTS_FROM, NOTIFY_PREFS } from "../../types/index.js";
 import { ROLES } from "../../types/index.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -22,6 +23,7 @@ export const updateProfileSchema = z
     businessDescription: optionalText(1000),
     portfolioUrl: z.url("Add a valid link").nullable().optional().or(z.literal("").transform(() => null)),
     coverImage: z.url().nullable().optional(),
+    profileCover: z.url().nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "Nothing to update");
 
@@ -34,3 +36,28 @@ export const userListQuery = z.object({
 });
 
 export const banSchema = z.object({ isBanned: z.boolean({ error: "Say whether the account is suspended" }) });
+
+export const directoryQuery = z.object({
+  q: z.string().trim().max(60).optional().catch(undefined),
+  type: z.enum(["artists", "studios", "everyone"]).default("artists").catch("artists"),
+  verified: z
+    .enum(["1", "true"])
+    .optional()
+    .transform((value) => Boolean(value))
+    .catch(false),
+  sort: z.enum(["followers", "newest", "name"]).default("followers").catch("followers"),
+  page: z.coerce.number().int().min(1).max(100).default(1).catch(1),
+  limit: z.coerce.number().int().min(1).max(48).default(24).catch(24),
+});
+
+export const settingsSchema = z
+  .object({
+    hidden: z.boolean().optional(),
+    followersPublic: z.boolean().optional(),
+    followingPublic: z.boolean().optional(),
+    commentsFrom: z.enum(COMMENTS_FROM, { error: "Choose who can comment" }).optional(),
+    showCity: z.boolean().optional(),
+    notify: z.partialRecord(z.enum(NOTIFY_PREFS), z.boolean()).optional(),
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "Nothing to update");

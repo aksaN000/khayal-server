@@ -2,14 +2,16 @@ import type { Request, Response } from "express";
 import type { Filter } from "mongodb";
 import type { UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
-import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
+import { hasShop, isVerifiedArtist, makesArt, personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { userModel } from "./model.js";
-import { userListQuery } from "./validation.js";
+import { blockSet, visibleCity } from "../../utils/privacy.js";
+import { followModel } from "../follow/model.js";
+import { directoryQuery, userListQuery } from "./validation.js";
 
-const SHOP_ONLY = ["businessName", "businessDescription"] as const;
-const ARTIST_ONLY = ["portfolioUrl", "coverImage"] as const;
+const SHOP_ONLY = ["businessName", "businessDescription", "coverImage"] as const;
+const ARTIST_ONLY = ["portfolioUrl", "profileCover"] as const;
 
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -81,11 +83,92 @@ async function promoteToSeller(req: Request, res: Response) {
   sendResponse(res, { message: `${target.name} is now a verified artist`, data: user });
 }
 
+const ARTIST_FILTER: Filter<UserDoc> = {
+  $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { makesArt: true }, { artistVerified: true }],
+};
+const SHOP_FILTER: Filter<UserDoc> = { role: "seller", sellerStatus: "approved" };
+
+async function updateSettings(req: Request, res: Response) {
+  const id = toObjectId(req.user!.id)!;
+  const current = await userModel.findById(id);
+  if (!current) throw new AppError(404, "Your account was not found");
+  const { notify, ...rest } = req.body as Partial<UserDoc> & { notify?: Record<string, boolean> };
+  if (rest.hidden && hasShop(current)) throw new AppError(400, "A studio with an open shop stays visible so collectors can find it");
+  if (rest.hidden && current.role === "admin") throw new AppError(400, "Admin accounts are not public profiles");
+  const set: Record<string, unknown> = { ...rest };
+  for (const [key, value] of Object.entries(notify ?? {})) set[`notify.${key}`] = value;
+  const user = await userModel.updateById(id, set as Partial<UserDoc>);
+  if (!user) throw new AppError(404, "Your account was not found");
+  let removed = 0;
+  if (rest.hidden && !current.hidden) removed = await followModel.removeAllFor(id);
+  if (rest.hidden !== undefined || rest.showCity !== undefined) await userModel.syncCommunity(user);
+  const fresh = removed ? await userModel.findById(id) : user;
+  sendResponse(res, { message: removed ? `Settings saved. ${removed} follow connection${removed === 1 ? " was" : "s were"} removed.` : "Settings saved", data: fresh });
+}
+
+async function exportMine(req: Request, res: Response) {
+  const data = await userModel.exportFor(toObjectId(req.user!.id)!);
+  res.setHeader("Content-Disposition", `attachment; filename="khayal-data-${new Date().toISOString().slice(0, 10)}.json"`);
+  sendResponse(res, { message: "Your Khayal data", data });
+}
+
+async function block(req: Request, res: Response) {
+  const me = toObjectId(req.user!.id)!;
+  const target = toObjectId(req.params.id);
+  if (!target) throw new AppError(400, "Invalid user id");
+  if (target.equals(me)) throw new AppError(400, "You cannot block yourself");
+  const user = await userModel.findById(target);
+  if (!user || user.role === "admin") throw new AppError(404, "This person could not be found");
+  await userModel.addBlock(me, target);
+  await followModel.removeBetween(me, target);
+  sendResponse(res, { message: `${user.name} is blocked. They cannot see your profile, follow you or comment on your posts.`, data: { blocked: true } });
+}
+
+async function unblock(req: Request, res: Response) {
+  const target = toObjectId(req.params.id);
+  if (!target) throw new AppError(400, "Invalid user id");
+  await userModel.removeBlock(toObjectId(req.user!.id)!, target);
+  sendResponse(res, { message: "Unblocked", data: { blocked: false } });
+}
+
+async function getBlocked(req: Request, res: Response) {
+  const me = await userModel.findById(toObjectId(req.user!.id)!);
+  const people = await userModel.cardsByIds(me?.blocked ?? []);
+  sendResponse(res, { message: "Blocked accounts", data: people.map((person) => personCard(person)) });
+}
+
+async function getDirectory(req: Request, res: Response) {
+  const query = directoryQuery.parse(req.query);
+  const viewer = toObjectId(req.user?.id);
+  const blocks = await blockSet(viewer);
+  const and: Filter<UserDoc>[] = [{ isBanned: { $ne: true }, role: { $ne: "admin" }, hidden: { $ne: true }, ...(blocks.length ? { _id: { $nin: blocks } } : {}) }];
+  if (query.type === "artists") and.push(ARTIST_FILTER);
+  if (query.type === "studios") and.push(SHOP_FILTER);
+  if (query.verified) and.push({ $or: [{ artistVerified: true }, SHOP_FILTER] });
+  if (query.q) {
+    const pattern = new RegExp(escapeRegex(query.q), "i");
+    and.push({ $or: [{ name: pattern }, { businessName: pattern }, { city: pattern }] });
+  }
+  const { items, total } = await userModel.directory({ $and: and }, query.sort, (query.page - 1) * query.limit, query.limit);
+  const following = new Set((viewer ? await followModel.followingIds(viewer) : []).map(String));
+  sendResponse(res, {
+    message: "People on Khayal",
+    data: {
+      items: items.map((user) => ({ ...personCard(user, following), isYou: viewer ? viewer.equals(user._id) : false })),
+      meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) },
+    },
+  });
+}
+
 async function getPublicProfile(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid user id");
   const user = await userModel.findById(id);
   if (!user || user.isBanned || user.role === "admin") throw new AppError(404, "This person could not be found");
+  const viewer = toObjectId(req.user?.id);
+  const isYou = viewer ? viewer.equals(id) : false;
+  const theyBlockedYou = Boolean(viewer && user.blocked?.some((b) => b.equals(viewer)));
+  if (!isYou && (user.hidden || theyBlockedYou)) throw new AppError(404, "This person could not be found");
   const artist = makesArt(user);
   const shop = hasShop(user);
   const following = req.user ? await userModel.isFollowing(toObjectId(req.user.id)!, id) : false;
@@ -95,9 +178,9 @@ async function getPublicProfile(req: Request, res: Response) {
       _id: String(user._id),
       name: user.name,
       image: user.image ?? null,
-      coverImage: artist ? (user.coverImage ?? null) : null,
+      coverImage: artist ? (user.profileCover ?? null) : null,
       bio: user.bio ?? null,
-      city: user.city ?? null,
+      city: isYou ? (user.city ?? null) : visibleCity(user),
       isArtist: isVerifiedArtist(user),
       makesArt: artist,
       hasShop: shop,
@@ -107,9 +190,14 @@ async function getPublicProfile(req: Request, res: Response) {
       followingCount: user.followingCount ?? 0,
       createdAt: user.createdAt,
       following,
+      isYou,
+      hidden: isYou ? Boolean(user.hidden) : false,
+      blockedByYou: viewer && !isYou ? Boolean((await userModel.findById(viewer))?.blocked?.some((b) => b.equals(id))) : false,
+      followersPublic: user.followersPublic !== false,
+      followingPublic: user.followingPublic !== false,
     },
   });
 }
 
 export const userController = {
-  getPublicProfile, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };
+  getPublicProfile, getDirectory, updateSettings, exportMine, block, unblock, getBlocked, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };

@@ -7,3 +7,23 @@ export const hasShop = (user: Pick<UserDoc, "role" | "sellerStatus">) => user.ro
 export const isVerifiedArtist = (user: ArtistFields) => Boolean(user.artistVerified) || hasShop(user);
 
 export const makesArt = (user: ArtistFields) => isVerifiedArtist(user) || user.role === "seller" || Boolean(user.sellerStatus) || Boolean(user.makesArt);
+
+export const CARD_FIELDS = { name: 1, image: 1, city: 1, showCity: 1, bio: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, followerCount: 1, createdAt: 1 } as const;
+
+export function personCard(user: UserDoc & { works?: number }, following?: Set<string>) {
+  const shop = hasShop(user);
+  return {
+    _id: String(user._id),
+    name: user.name,
+    image: user.image ?? null,
+    city: user.showCity === false ? null : (user.city ?? null),
+    bio: user.bio ? user.bio.slice(0, 160) : null,
+    businessName: shop ? (user.businessName ?? null) : null,
+    isArtist: isVerifiedArtist(user),
+    makesArt: makesArt(user),
+    hasShop: shop,
+    followerCount: user.followerCount ?? 0,
+    works: user.works ?? 0,
+    following: following ? following.has(String(user._id)) : false,
+  };
+}

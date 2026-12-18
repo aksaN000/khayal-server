@@ -30,6 +30,11 @@ export type AuthUser = {
 
 export type PersonRef = { id: string; name: string; image: string | null };
 
+export const COMMENTS_FROM = ["everyone", "following", "nobody"] as const;
+export type CommentsFrom = (typeof COMMENTS_FROM)[number];
+export const NOTIFY_PREFS = ["follows", "comments", "appreciations", "newWorks", "reviews"] as const;
+export type NotifyPref = (typeof NOTIFY_PREFS)[number];
+
 export type UserDoc = {
   _id: ObjectId;
   name: string;
@@ -41,6 +46,14 @@ export type UserDoc = {
   businessDescription?: string | null;
   makesArt?: boolean;
   artistVerified?: boolean;
+  profileCover?: string | null;
+  followersPublic?: boolean;
+  followingPublic?: boolean;
+  hidden?: boolean;
+  commentsFrom?: CommentsFrom;
+  showCity?: boolean;
+  notify?: Partial<Record<NotifyPref, boolean>>;
+  blocked?: ObjectId[];
   phone?: string | null;
   address?: string | null;
   city?: string | null;
@@ -280,6 +293,7 @@ export type PostDoc = {
   isHidden: boolean;
   hiddenReason: string | null;
   authorBanned?: boolean;
+  authorHidden?: boolean;
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
