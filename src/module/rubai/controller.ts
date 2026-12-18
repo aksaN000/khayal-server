@@ -15,4 +15,10 @@ async function describe(req: Request, res: Response) {
   sendResponse(res, { message: "Draft ready. Please read and edit it before you send the work.", data });
 }
 
-export const rubaiController = { ask, describe };
+async function altText(req: Request, res: Response) {
+  rateLimit(`rubai-alt:${req.user!.id}`, 20, 10 * 60 * 1000, "Rubai has described several photos already. Please wait a few minutes.");
+  const data = await describeImage(req.body.imageUrl, req.body.language, {});
+  sendResponse(res, { message: "Alt text drafted. Please check it describes your photo.", data: { altText: data.altText } });
+}
+
+export const rubaiController = { ask, describe, altText };

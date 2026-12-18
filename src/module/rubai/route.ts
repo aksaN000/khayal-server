@@ -9,5 +9,6 @@ const router = Router();
 
 router.post("/chat", optionalUser, validateRequest(chatSchema), rubaiController.ask);
 router.post("/describe", verifyToken, verifySeller, validateRequest(describeSchema), rubaiController.describe);
+router.post("/alt", verifyToken, validateRequest(describeSchema), rubaiController.altText);
 
 export const rubaiRoutes = router;
