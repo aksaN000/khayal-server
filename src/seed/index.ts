@@ -7,6 +7,7 @@ import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
 import { seedArtists } from "./artists.js";
+import { seedMessages } from "./messages.js";
 import { seedShows } from "./shows.js";
 import { seedCommunity } from "./community.js";
 import { seedOrders } from "./orders.js";
@@ -228,6 +229,7 @@ async function seed() {
   const extra = await seedArtists(db, now);
   console.log(`Seeded ${extra.artists} more artists, ${extra.posts} artist posts, ${extra.comments} comments and ${extra.follows} more follows.`);
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
+  console.log(`Seeded ${await seedMessages(db, now)} sample conversations.`);
 
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }
