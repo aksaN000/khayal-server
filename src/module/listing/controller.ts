@@ -6,6 +6,8 @@ import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { categoryModel } from "../category/model.js";
 import { listingModel } from "./model.js";
+import { rubaiModel } from "../rubai/model.js";
+import { embedListing } from "../rubai/service.js";
 import { resolveCategory } from "./service.js";
 import { type ListQuery, listQuerySchema } from "./validation.js";
 
@@ -91,6 +93,19 @@ async function getMyListings(req: Request, res: Response) {
 async function getAllForAdmin(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
   await paginate(res, query, query.status ? { status: query.status } : {}, "All listings retrieved");
+}
+
+async function getSimilar(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const work = await rubaiModel.findDetail(id);
+  if (!work) throw new AppError(404, "This work could not be found");
+  const limit = 4;
+  const rows = work.embedding
+    ? await rubaiModel.search({ vector: work.embedding, excludeId: id, limit })
+    : await rubaiModel.search({ category: work.category?.slug, excludeId: id, limit });
+  const items = await listingModel.findByIds(rows.map((row) => row._id));
+  sendResponse(res, { message: "Similar works retrieved", data: { items, basis: work.embedding ? "look" : "category" } });
 }
 
 async function getCredits(_req: Request, res: Response) {
@@ -200,6 +215,10 @@ async function reviewListing(req: Request, res: Response) {
     rejectionReason: approve ? null : req.body.reason,
     ...(approve ? {} : { isFeatured: false }),
   });
+  if (approve) {
+    const image = listing.images[0];
+    await embedListing(listing._id, image?.thumb ?? image?.url ?? "").catch(() => null);
+  }
   if (approve && listing.categoryPending) {
     await categoryModel.update(listing.categoryId, { isActive: true });
     await categoryModel.clearPending(listing.categoryId);
@@ -223,6 +242,7 @@ export const listingController = {
   getAllForAdmin,
   getListing,
   getCredits,
+  getSimilar,
   createListing,
   updateListing,
   deleteListing,

@@ -12,6 +12,7 @@ router.get("/", listingController.getListings);
 router.get("/credits", listingController.getCredits);
 router.get("/mine", verifyToken, verifySeller, listingController.getMyListings);
 router.get("/admin/all", verifyToken, verifyAdmin, listingController.getAllForAdmin);
+router.get("/:id/similar", listingController.getSimilar);
 router.get("/:id", optionalUser, listingController.getListing);
 router.post("/", verifyToken, verifySeller, validateRequest(createListingSchema), listingController.createListing);
 router.patch("/:id", verifyToken, verifySeller, validateRequest(updateListingSchema), listingController.updateListing);

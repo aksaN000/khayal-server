@@ -12,7 +12,7 @@ async function getIds(userId: ObjectId) {
 
 function findListings(ids: ObjectId[]) {
   return listings()
-    .find({ _id: { $in: ids } }, { projection: { seed: 0, hold: 0 } })
+    .find({ _id: { $in: ids } }, { projection: { seed: 0, hold: 0, embedding: 0, embeddingModel: 0 } })
     .toArray();
 }
 

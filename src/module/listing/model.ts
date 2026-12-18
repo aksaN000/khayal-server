@@ -2,18 +2,20 @@ import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../../types/index.js";
 
+const HIDDEN = { seed: 0, embedding: 0, embeddingModel: 0 } as const;
+
 const listings = () => getDB().collection<ListingDoc>("listings");
 
 async function findMany(filter: Filter<ListingDoc>, sort: Sort, skip: number, limit: number) {
   const [items, total] = await Promise.all([
-    listings().find(filter, { projection: { seed: 0 } }).sort(sort).skip(skip).limit(limit).toArray(),
+    listings().find(filter, { projection: HIDDEN }).sort(sort).skip(skip).limit(limit).toArray(),
     listings().countDocuments(filter),
   ]);
   return { items, total };
 }
 
 function findById(id: ObjectId) {
-  return listings().findOne({ _id: id }, { projection: { seed: 0 } });
+  return listings().findOne({ _id: id }, { projection: HIDDEN });
 }
 
 async function insert(doc: Omit<ListingDoc, "_id">) {
@@ -22,7 +24,7 @@ async function insert(doc: Omit<ListingDoc, "_id">) {
 }
 
 function update(id: ObjectId, set: Partial<ListingDoc>) {
-  return listings().findOneAndUpdate({ _id: id }, { $set: { ...set, updatedAt: new Date() } }, { returnDocument: "after", projection: { seed: 0 } });
+  return listings().findOneAndUpdate({ _id: id }, { $set: { ...set, updatedAt: new Date() } }, { returnDocument: "after", projection: HIDDEN });
 }
 
 function remove(id: ObjectId) {
@@ -52,4 +54,10 @@ function findCredits() {
     .toArray();
 }
 
-export const listingModel = { findMany, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+async function findByIds(ids: ObjectId[]) {
+  const rows = await listings().find({ _id: { $in: ids } }, { projection: HIDDEN }).toArray();
+  const order = new Map(ids.map((id, i) => [String(id), i]));
+  return rows.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
+}
+
+export const listingModel = { findMany, findByIds, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
