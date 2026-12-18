@@ -16,8 +16,29 @@ export const chatSchema = z.object({
 });
 
 export const describeSchema = z.object({
-  imageUrl: z.url({ protocol: /^https$/, error: "Add a photo of the work first" }),
+  imageUrls: z
+    .array(z.url({ protocol: /^https$/, error: "Each photo needs a valid link" }))
+    .min(1, "Add a photo of the work first")
+    .max(3, "Rubai can look at up to 3 photos"),
   language: z.enum(["en", "bn"]).default("en"),
-  title: z.string().trim().max(100).optional(),
-  medium: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(1500, "Keep your notes under 1500 characters").default(""),
+  facts: z
+    .object({
+      title: z.string().trim().max(100),
+      kind: z.enum(["original", "print"]),
+      editionSize: z.number().int().positive().max(500).nullable(),
+      medium: z.string().trim().max(80),
+      widthCm: z.number().positive().max(1000).nullable(),
+      heightCm: z.number().positive().max(1000).nullable(),
+      year: z.number().int().min(1500).max(3000).nullable(),
+      framed: z.boolean(),
+      category: z.string().trim().max(60),
+    })
+    .partial()
+    .default({}),
+});
+
+export const altSchema = z.object({
+  imageUrl: z.url({ protocol: /^https$/, error: "Add a photo first" }),
+  language: z.enum(["en", "bn"]).default("en"),
 });

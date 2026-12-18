@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
-import { chat, describeImage } from "./service.js";
+import { chat, describeImage, draftListing } from "./service.js";
 
 async function ask(req: Request, res: Response) {
   rateLimit(`rubai:${req.user?.id ?? req.ip ?? "guest"}`, 20, 10 * 60 * 1000, "You have asked Rubai a lot in the last few minutes. Please wait a little and try again.");
@@ -11,7 +11,7 @@ async function ask(req: Request, res: Response) {
 
 async function describe(req: Request, res: Response) {
   rateLimit(`rubai-describe:${req.user!.id}`, 10, 10 * 60 * 1000, "Rubai has drafted several descriptions already. Please wait a few minutes.");
-  const data = await describeImage(req.body.imageUrl, req.body.language, { title: req.body.title, medium: req.body.medium });
+  const data = await draftListing(req.body);
   sendResponse(res, { message: "Draft ready. Please read and edit it before you send the work.", data });
 }
 

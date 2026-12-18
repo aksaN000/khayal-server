@@ -66,13 +66,15 @@ export async function embedListing(id: ObjectId, imageUrl: string) {
 }
 
 async function withRetry<T>(run: () => Promise<T>) {
-  try {
-    return await run();
-  } catch (error) {
-    const status = (error as { status?: number }).status;
-    if (status !== undefined && status < 500) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    return run();
+  const pauses = [1500, 4000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if ((status !== undefined && status < 500) || attempt >= pauses.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
+    }
   }
 }
 
@@ -266,6 +268,81 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
     cards,
     next,
   };
+}
+
+type DraftFacts = { title?: string; kind?: "original" | "print"; editionSize?: number | null; medium?: string; widthCm?: number | null; heightCm?: number | null; year?: number | null; framed?: boolean; category?: string };
+
+export type ListingDraft = { title: string | null; description: string; altText: string; questions: string[]; checks: string[] };
+
+function factLines(facts: DraftFacts) {
+  const lines = [
+    facts.title && `Title: ${facts.title}`,
+    facts.kind && `Type: ${facts.kind === "print" ? `a print${facts.editionSize ? ` in a numbered edition of ${facts.editionSize}` : ""}` : "one original work"}`,
+    facts.medium && `Medium: ${facts.medium}`,
+    facts.widthCm && facts.heightCm && `Size: ${facts.widthCm} x ${facts.heightCm} cm`,
+    facts.year && `Year made: ${facts.year}`,
+    facts.framed !== undefined && `Framed: ${facts.framed ? "yes" : "no"}`,
+    facts.category && `Category: ${facts.category}`,
+  ].filter(Boolean);
+  return lines.length ? lines.join("\n") : "(none given)";
+}
+
+export async function draftListing(input: { imageUrls: string[]; language: "en" | "bn"; notes: string; facts: DraftFacts }): Promise<ListingDraft> {
+  const images = await Promise.all(input.imageUrls.slice(0, 3).map(fetchImage));
+  const thin = input.notes.split(/\s+/).filter(Boolean).length < 8;
+  const prompt = `You help an artist write the listing for their own work on Khayal, a calm online home for Bangladeshi art. ${images.length > 1 ? `There are ${images.length} photos of the same work; the first shows the whole piece.` : "The photo shows the work."}
+
+FACTS the artist filled in (true):
+${factLines(input.facts)}
+
+ARTIST'S NOTES in their own words (true):
+${input.notes || "(none)"}
+
+Rules:
+- The artist's NOTES matter most. Build the description around what they say: the story, the place, how and why it was made. Keep their details, in calmer words.
+- Do not repeat size, year, price or framing; the page already shows them.
+- Every factual claim (materials, technique, place, time, story, intention, influences, size, edition, framing) must come from FACTS or NOTES. Never invent any of these.
+- From the photos you may only describe what is visible: subject, composition, colours, light and mood.
+- If something looks likely in the photos but is not in FACTS or NOTES (for example the medium, the paper, a place), do not state it. Instead add a short item to "checks" such as "The surface looks like watercolour on paper. Add the medium if that is right."
+- ${thin ? "The notes are thin. Add 2 or 3 short, specific questions to \"questions\" that would let you write a richer description (for example what it shows, how it was made, or what it means to the artist). Still write a short description using only what is known and visible." : "Only add questions if something important is missing."}
+- If the type is a print, say it is a print. Do not claim the artist made something they did not.
+- Write in ${input.language === "bn" ? "Bangla" : "English with British spelling"}, in the artist's voice only where the notes support it, otherwise neutral. 3 to 5 calm sentences. No prices, no exclamation marks, no sales phrases such as "perfect for" or "must-have".
+- "title": ${input.facts.title ? "FACTS already has a title, so return an empty string." : "FACTS has no title, so suggest a short, quiet title of 2 to 5 words drawn from the notes or what is visible."}
+- "altText": one plain sentence describing what is visible in the first photo, at most 20 words.`;
+  try {
+    const response = await withRetry(() =>
+      ai().models.generateContent({
+        model: CHAT_MODEL(),
+        contents: [{ role: "user", parts: [...images.map((image) => ({ inlineData: image })), { text: prompt }] }],
+        config: {
+          temperature: 0.4,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              description: { type: Type.STRING },
+              altText: { type: Type.STRING },
+              questions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              checks: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: ["title", "description", "altText", "questions", "checks"],
+          },
+        },
+      }),
+    );
+    const data = JSON.parse(response.text ?? "{}") as Partial<ListingDraft>;
+    if (!data.description || !data.altText) throw new AppError(503, "Rubai could not draft this just now. Please try again.");
+    return {
+      title: !input.facts.title && data.title?.trim() ? data.title.trim().slice(0, 100) : null,
+      description: data.description.slice(0, 1500),
+      altText: data.altText.slice(0, 200),
+      questions: (data.questions ?? []).slice(0, 3).map((q) => q.slice(0, 200)),
+      checks: (data.checks ?? []).slice(0, 4).map((c) => c.slice(0, 200)),
+    };
+  } catch (error) {
+    friendly(error);
+  }
 }
 
 export async function describeImage(imageUrl: string, language: "en" | "bn", hints: { title?: string; medium?: string }) {

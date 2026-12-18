@@ -40,13 +40,23 @@ try {
   check("rules answer mentions 5 days", facts.status === 200 && /5|five/i.test(facts.body.data.reply), facts.body.data?.reply);
 
   const img = "https://aksan000.github.io/khayal-media/art/sm/cma-170892.webp";
-  check("describe: no token -> 401", (await call("POST", "/rubai/describe", null, { imageUrl: img })).status === 401);
-  check("describe: explorer -> 403", (await call("POST", "/rubai/describe", T.user, { imageUrl: img })).status === 403);
-  check("describe: outside host -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrl: "https://example.com/a.jpg" })).status === 400);
-  check("describe: http link -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrl: "http://aksan000.github.io/khayal-media/art/sm/cma-170892.webp" })).status === 400);
-  const d = await call("POST", "/rubai/describe", T.seller, { imageUrl: img, language: "en", title: "Flowering Marigold" });
+  check("describe: no token -> 401", (await call("POST", "/rubai/describe", null, { imageUrls: [img] })).status === 401);
+  check("describe: explorer -> 403", (await call("POST", "/rubai/describe", T.user, { imageUrls: [img] })).status === 403);
+  check("describe: outside host -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: ["https://example.com/a.jpg"] })).status === 400);
+  check("describe: http link -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: ["http://aksan000.github.io/khayal-media/art/sm/cma-170892.webp"] })).status === 400);
+  check("describe: more than 3 photos -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: [img, img, img, img] })).status === 400);
+  const d = await call("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "en", facts: { title: "Flowering Marigold" } });
   check("describe: English draft", d.status === 200 && d.body.data.altText.length > 10 && d.body.data.description.length > 40, JSON.stringify(d.body).slice(0, 300));
-  const bn = await call("POST", "/rubai/describe", T.seller, { imageUrl: img, language: "bn" });
+  check("describe: thin notes bring questions", d.body.data?.questions?.length >= 1, JSON.stringify(d.body.data?.questions));
+  check("describe: no title suggested when one is given", d.body.data?.title === null);
+  const rich = await call("POST", "/rubai/describe", T.seller, {
+    imageUrls: [img],
+    notes: "Gouache on handmade jute paper. I painted it from marigolds in my grandmother's courtyard in Bogura during the winter fair, in one long afternoon.",
+    facts: { kind: "original", medium: "Gouache on jute paper", widthCm: 30, heightCm: 40, year: 2026 },
+  });
+  check("describe: uses the artist's facts", rich.status === 200 && /bogura|grandmother/i.test(rich.body.data.description), rich.body.data?.description);
+  check("describe: suggests a title only when none is given", typeof rich.body.data?.title === "string" && rich.body.data.title.length > 0);
+  const bn = await call("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "bn" });
   check("describe: Bangla draft", bn.status === 200 && /[\u0980-\u09FF]/.test(bn.body.data.description), JSON.stringify(bn.body).slice(0, 200));
   console.log("  EN draft:", d.body.data?.description);
 } finally {
