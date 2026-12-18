@@ -27,6 +27,14 @@ const MEMBER_POSTS: { buyer: string; hours: number; caption: string }[] = [
   { buyer: "priya", hours: 150, caption: "Moved this print from the hallway to my study, and the whole room feels calmer." },
 ];
 
+const WORD_POSTS: { by: string; kind: PostDoc["kind"]; hours: number; caption: string }[] = [
+  { by: "nabila", kind: "visit", hours: 12, caption: "Went to a small group show in Dhanmondi this evening. A row of tiny rain studies in watercolour, each the size of a postcard. I stood in front of them far longer than I expected." },
+  { by: "studio:rong", kind: "thought", hours: 36, caption: "Question for the people who collect calligraphy: do you hang it at eye level like a painting, or a little higher so it reads like a line of text? We keep going back and forth." },
+  { by: "shuvo", kind: "thought", hours: 58, caption: "Rainy afternoon, sketchbook open, nothing good coming out. Some days the practice is just showing up." },
+  { by: "demo", kind: "thought", hours: 110, caption: "I used to think art was something you go and see once a year. Following a few studios here has made it part of my week. Thank you to everyone who shares their process." },
+  { by: "lamia", kind: "visit", hours: 190, caption: "Took my nephew to see an exhibition of children's paintings at his school. The bravest colours in the room were all by seven year olds." },
+];
+
 const COMMENTS = [
   "The colours are beautiful. Is the frame natural oak?",
   "Lovely care in the details. Thank you for sharing the process.",
@@ -157,6 +165,28 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
       kind: "finished",
       caption: plan.caption,
       images: [{ url: image.url, thumb: image.thumb, width: image.width, height: image.height, alt: work.title }],
+      linkedListingId: null,
+      linkedListing: null,
+      appreciationCount: 0,
+      commentCount: 0,
+      isHidden: false,
+      hiddenReason: null,
+      seed: true,
+      createdAt: at,
+      updatedAt: at,
+    });
+  }
+  for (const [index, plan] of WORD_POSTS.entries()) {
+    const user = plan.by.startsWith("studio:") ? studioUsers.get(plan.by.slice(7) as Studio) : collector(plan.by);
+    if (!user) continue;
+    const at = new Date(now - plan.hours * HOUR);
+    postRows.push({
+      _id: stableId(`post:words:${index}`),
+      authorId: user._id,
+      author: snapshot(user),
+      kind: plan.kind,
+      caption: plan.caption,
+      images: [],
       linkedListingId: null,
       linkedListing: null,
       appreciationCount: 0,
