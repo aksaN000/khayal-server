@@ -6,6 +6,7 @@ import { closeDB, connectDB } from "../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
+import { seedArtists } from "./artists.js";
 import { seedCommunity } from "./community.js";
 import { seedOrders } from "./orders.js";
 import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
@@ -93,11 +94,14 @@ async function seed() {
     const image = firstWork?.thumb ?? null;
     const studioFields = {
       image: demoOwner?.image ?? image,
-      coverImage: firstWork?.image ?? null,
+      coverImage: studio.businessName ? (firstWork?.image ?? null) : null,
       role: "seller" as const,
       sellerStatus: "approved" as const,
       businessName: studio.businessName,
-      businessDescription: studio.bio,
+      businessDescription: studio.businessName ? studio.bio : null,
+      artistVerified: true,
+      makesArt: true,
+      profileCover: studio.businessName ? null : (firstWork?.image ?? null),
       bio: studio.ownerBio ?? studio.bio,
       city: studio.city,
       isBanned: false,
@@ -111,7 +115,7 @@ async function seed() {
       await users.updateOne(
         { _id: id },
         {
-          $set: { ...studioFields, name: studio.ownerName ?? studio.name, email: `${studio.key}.studio@sample.khayal.art` },
+          $set: { ...studioFields, name: studio.ownerName ?? studio.name, email: `${studio.key}.${studio.businessName ? "studio" : "artist"}@sample.khayal.art` },
           $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
         },
         { upsert: true },
@@ -175,7 +179,7 @@ async function seed() {
           condition: "new",
           location: owner.studio.city,
           sellerId: owner.id,
-          seller: { id: owner.id, name: owner.studio.businessName, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
+          seller: { id: owner.id, name: owner.studio.businessName ?? owner.studio.ownerName ?? owner.studio.name, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
           status: isPending ? "pending" : stock === 0 ? "sold" : "approved",
           isFeatured: !isPending && stock > 0 && pick(work.key, "featured", 12) === 0,
           kind: "print",
@@ -220,6 +224,8 @@ async function seed() {
   console.log(`Seeded ${inbox.applications} sample artist applications and ${inbox.messages} contact messages.`);
   const community = await seedCommunity(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
   console.log(`Seeded ${community.posts} posts, ${community.comments} comments, ${community.appreciations} appreciations and ${community.follows} follows.`);
+  const extra = await seedArtists(db, now);
+  console.log(`Seeded ${extra.artists} more artists, ${extra.posts} artist posts, ${extra.comments} comments and ${extra.follows} more follows.`);
 
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }

@@ -3,7 +3,7 @@ export type SeedStudio = {
   ownerEmail?: string;
   name: string;
   ownerName?: string;
-  businessName: string;
+  businessName: string | null;
   city: string;
   bio: string;
   ownerBio?: string;
@@ -39,7 +39,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
     businessName: "Alo Fine Art Prints",
     city: "Sylhet",
     bio: "Light is our subject. Landscapes, watercolours, still lifes and the early modern painters, printed with care in Sylhet.",
-    categories: ["landscapes", "watercolour", "still-life", "abstract-and-modern", "portraits", "everyday-life"],
+    categories: ["landscapes", "still-life", "abstract-and-modern", "portraits", "everyday-life"],
   },
   {
     key: "rong",
@@ -50,5 +50,15 @@ export const SEED_STUDIOS: SeedStudio[] = [
     bio: "Calligraphy, pattern and drawing. We print the quiet arts of the page, from Persian verse to pencil studies.",
     ownerBio: "I learned calligraphy from my grandfather in Rajshahi and still practise every morning before the studio opens. Reed pens, black ink and a great deal of spoiled paper.",
     categories: ["calligraphy", "pattern-and-tiles", "drawing-and-sketch"],
+  },
+  {
+    key: "nadia",
+    name: "Nadia Rahman",
+    ownerName: "Nadia Rahman",
+    businessName: null,
+    city: "Dhaka",
+    bio: "I make small editions of hand-finished watercolour prints after public-domain masters, and sell them under my own name from a corner of my flat in Mohammadpur.",
+    ownerBio: "Watercolourist and printer. I learned by copying the old watercolour masters, and now I print and hand-finish small editions of their work, one sheet at a time.",
+    categories: ["watercolour"],
   },
 ];

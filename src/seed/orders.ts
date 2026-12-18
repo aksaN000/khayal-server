@@ -52,7 +52,7 @@ const COMMENTS: Record<number, string[]> = {
 
 type Plan = {
   buyer: string;
-  studio: "rong" | "nodi" | "shilpa" | "alo";
+  studio: "rong" | "nodi" | "shilpa" | "alo" | "nadia";
   state: "confirmed" | "shipped" | "delivered" | "reviewed" | "refunded" | "problem" | "decided";
   days: number;
   rating?: number;
@@ -92,6 +92,9 @@ const PLANS: Plan[] = [
   { buyer: "sabbir", studio: "shilpa", state: "reviewed", days: 301, rating: 4 },
   { buyer: "lamia", studio: "alo", state: "reviewed", days: 8, rating: 5 },
   { buyer: "rafiq", studio: "alo", state: "reviewed", days: 62, rating: 5 },
+  { buyer: "mehjabin", studio: "nadia", state: "reviewed", days: 18, rating: 5 },
+  { buyer: "priya", studio: "nadia", state: "reviewed", days: 33, rating: 5 },
+  { buyer: "nabila", studio: "nadia", state: "delivered", days: 6 },
   { buyer: "nabila", studio: "alo", state: "confirmed", days: 1.6, method: "sslcommerz" },
   { buyer: "shuvo", studio: "alo", state: "reviewed", days: 112, rating: 4 },
   { buyer: "mehjabin", studio: "alo", state: "reviewed", days: 198, rating: 5, method: "sslcommerz" },
