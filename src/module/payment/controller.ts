@@ -30,7 +30,7 @@ async function stripeWebhook(req: Request, res: Response) {
   const signature = req.headers["stripe-signature"];
   let event: Stripe.Event;
   try {
-    event = stripe().webhooks.constructEvent((req as Request & { rawBody?: Buffer }).rawBody ?? "", String(signature ?? ""), secret);
+    event = (await stripe()).webhooks.constructEvent((req as Request & { rawBody?: Buffer }).rawBody ?? "", String(signature ?? ""), secret);
   } catch {
     throw new AppError(400, "Invalid Stripe signature");
   }

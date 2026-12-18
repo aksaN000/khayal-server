@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import type Stripe from "stripe";
 import { clientUrl, env } from "../../config/env.js";
 import type { OrderDoc, PaymentMethod } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
@@ -9,10 +9,13 @@ import { paymentModel } from "./model.js";
 
 let stripeClient: Stripe | null = null;
 
-export function stripe() {
+export async function stripe() {
   const key = env.stripeKey();
   if (!key) throw new AppError(503, "Card payments are not set up yet. Please try again later");
-  stripeClient ??= new Stripe(key);
+  if (!stripeClient) {
+    const { default: StripeClient } = await import("stripe");
+    stripeClient = new StripeClient(key);
+  }
   return stripeClient;
 }
 
@@ -32,7 +35,7 @@ export function sslczReady() {
 export async function createGatewaySession(order: OrderDoc, expiresAt: Date) {
   const orderId = String(order._id);
   if (order.method === "stripe") {
-    const session = await stripe().checkout.sessions.create({
+    const session = await (await stripe()).checkout.sessions.create({
       mode: "payment",
       customer_email: order.buyer.email,
       client_reference_id: orderId,
@@ -161,7 +164,7 @@ export async function confirmPayment(order: OrderDoc, info: Confirmation) {
 }
 
 export async function confirmStripeSession(sessionId: string) {
-  const session = await stripe().checkout.sessions.retrieve(sessionId);
+  const session = await (await stripe()).checkout.sessions.retrieve(sessionId);
   const orderId = session.metadata?.orderId;
   const id = toObjectId(orderId);
   const order = id ? await orderModel.findById(id) : null;
@@ -192,7 +195,7 @@ export async function refundOrder(order: OrderDoc, amount: number, reason: strin
   try {
     if (!payment.seed) {
       if (payment.method === "stripe") {
-        await stripe().refunds.create(
+        await (await stripe()).refunds.create(
           { payment_intent: payment.transactionId, amount: toPoisha(refundable), metadata: { orderId: String(order._id), reason, reference } },
           { idempotencyKey: reference },
         );

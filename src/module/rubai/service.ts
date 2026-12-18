@@ -1,4 +1,4 @@
-import { type Content, type FunctionDeclaration, GoogleGenAI, type Part, Type } from "@google/genai";
+import type { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from "@google/genai";
 import { ObjectId } from "mongodb";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
@@ -13,10 +13,15 @@ const MAX_ROUNDS = 4;
 
 let client: GoogleGenAI | null = null;
 
-function ai() {
+const SchemaType = { ARRAY: "ARRAY", BOOLEAN: "BOOLEAN", NUMBER: "NUMBER", OBJECT: "OBJECT", STRING: "STRING" } as unknown as Record<"ARRAY" | "BOOLEAN" | "NUMBER" | "OBJECT" | "STRING", Type>;
+
+async function ai() {
   const apiKey = env.geminiKey();
   if (!apiKey) throw new AppError(503, "Rubai is not set up yet. Please try again later.");
-  client ??= new GoogleGenAI({ apiKey, apiVersion: "v1beta", httpOptions: { timeout: 45_000 } });
+  if (!client) {
+    const { GoogleGenAI: Client } = await import("@google/genai");
+    client = new Client({ apiKey, apiVersion: "v1beta", httpOptions: { timeout: 45_000 } });
+  }
   return client;
 }
 
@@ -46,7 +51,7 @@ async function fetchImage(url: string) {
 
 export async function embedText(text: string) {
   try {
-    const result = await ai().models.embedContent({ model: EMBED_MODEL, contents: [text], config: { outputDimensionality: EMBED_DIMS } });
+    const result = await (await ai()).models.embedContent({ model: EMBED_MODEL, contents: [text], config: { outputDimensionality: EMBED_DIMS } });
     return result.embeddings?.[0]?.values ?? null;
   } catch {
     return null;
@@ -55,7 +60,7 @@ export async function embedText(text: string) {
 
 export async function embedImage(url: string) {
   const image = await fetchImage(url);
-  const result = await ai().models.embedContent({ model: EMBED_MODEL, contents: [{ parts: [{ inlineData: image }] }], config: { outputDimensionality: EMBED_DIMS } });
+  const result = await (await ai()).models.embedContent({ model: EMBED_MODEL, contents: [{ parts: [{ inlineData: image }] }], config: { outputDimensionality: EMBED_DIMS } });
   return result.embeddings?.[0]?.values ?? null;
 }
 
@@ -84,25 +89,25 @@ const TOOLS: FunctionDeclaration[] = [
     description:
       "Search the available works on Khayal. Use it for every recommendation. 'mood' is a free description of the look and feeling (colours, subject, atmosphere) and is matched visually against the artworks; 'keywords' matches titles, artists and mediums. Prices are in taka. Sizes are in centimetres (1 foot is about 30 cm).",
     parameters: {
-      type: Type.OBJECT,
+      type: SchemaType.OBJECT,
       properties: {
-        mood: { type: Type.STRING, description: "Look and feeling, e.g. 'calm soft blue river at dusk'" },
-        keywords: { type: Type.STRING, description: "Words for titles, artist names or mediums, e.g. 'Hokusai woodblock'" },
-        category: { type: Type.STRING, description: "A category slug from the list in your instructions" },
-        minPrice: { type: Type.NUMBER },
-        maxPrice: { type: Type.NUMBER },
-        framed: { type: Type.BOOLEAN },
-        minWidthCm: { type: Type.NUMBER },
-        maxWidthCm: { type: Type.NUMBER },
-        maxHeightCm: { type: Type.NUMBER },
-        location: { type: Type.STRING, description: "City the work ships from" },
+        mood: { type: SchemaType.STRING, description: "Look and feeling, e.g. 'calm soft blue river at dusk'" },
+        keywords: { type: SchemaType.STRING, description: "Words for titles, artist names or mediums, e.g. 'Hokusai woodblock'" },
+        category: { type: SchemaType.STRING, description: "A category slug from the list in your instructions" },
+        minPrice: { type: SchemaType.NUMBER },
+        maxPrice: { type: SchemaType.NUMBER },
+        framed: { type: SchemaType.BOOLEAN },
+        minWidthCm: { type: SchemaType.NUMBER },
+        maxWidthCm: { type: SchemaType.NUMBER },
+        maxHeightCm: { type: SchemaType.NUMBER },
+        location: { type: SchemaType.STRING, description: "City the work ships from" },
       },
     },
   },
   {
     name: "get_work",
     description: "Get the full details of one work by its id: description, the original artist, date and the museum that holds the original, with its source link. Use it before answering questions about a specific work.",
-    parameters: { type: Type.OBJECT, properties: { id: { type: Type.STRING } }, required: ["id"] },
+    parameters: { type: SchemaType.OBJECT, properties: { id: { type: SchemaType.STRING } }, required: ["id"] },
   },
 ];
 
@@ -200,8 +205,8 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
 
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const response = await withRetry(() =>
-        ai().models.generateContent({
+      const response = await withRetry(async () =>
+        (await ai()).models.generateContent({
         model: CHAT_MODEL(),
         contents,
         config: { systemInstruction: systemPrompt(categories, context), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900 },
@@ -310,21 +315,21 @@ Rules:
 - "title": ${input.facts.title ? "FACTS already has a title, so return an empty string." : "FACTS has no title, so suggest a short, quiet title of 2 to 5 words drawn from the notes or what is visible."}
 - "altText": one plain sentence describing what is visible in the first photo, at most 20 words.`;
   try {
-    const response = await withRetry(() =>
-      ai().models.generateContent({
+    const response = await withRetry(async () =>
+      (await ai()).models.generateContent({
         model: CHAT_MODEL(),
         contents: [{ role: "user", parts: [...images.map((image) => ({ inlineData: image })), { text: prompt }] }],
         config: {
           temperature: 0.4,
           responseMimeType: "application/json",
           responseSchema: {
-            type: Type.OBJECT,
+            type: SchemaType.OBJECT,
             properties: {
-              title: { type: Type.STRING },
-              description: { type: Type.STRING },
-              altText: { type: Type.STRING },
-              questions: { type: Type.ARRAY, items: { type: Type.STRING } },
-              checks: { type: Type.ARRAY, items: { type: Type.STRING } },
+              title: { type: SchemaType.STRING },
+              description: { type: SchemaType.STRING },
+              altText: { type: SchemaType.STRING },
+              questions: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+              checks: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
             },
             required: ["title", "description", "altText", "questions", "checks"],
           },
@@ -348,7 +353,7 @@ Rules:
 export async function describeImage(imageUrl: string, language: "en" | "bn", hints: { title?: string; medium?: string }) {
   const image = await fetchImage(imageUrl);
   try {
-    const response = await withRetry(() => ai().models.generateContent({
+    const response = await withRetry(async () => (await ai()).models.generateContent({
       model: CHAT_MODEL(),
       contents: [
         {
@@ -367,7 +372,7 @@ Write in ${language === "bn" ? "Bangla" : "English (British spelling)"}:
       config: {
         temperature: 0.5,
         responseMimeType: "application/json",
-        responseSchema: { type: Type.OBJECT, properties: { altText: { type: Type.STRING }, description: { type: Type.STRING } }, required: ["altText", "description"] },
+        responseSchema: { type: SchemaType.OBJECT, properties: { altText: { type: SchemaType.STRING }, description: { type: SchemaType.STRING } }, required: ["altText", "description"] },
       },
     }));
     const data = JSON.parse(response.text ?? "{}") as { altText?: string; description?: string };
