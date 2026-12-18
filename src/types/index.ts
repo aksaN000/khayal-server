@@ -125,3 +125,23 @@ export type ListingDoc = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export const APPLICATION_STATUSES = ["pending", "approved", "rejected"] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+
+export type SellerApplicationDoc = {
+  _id: ObjectId;
+  userId: ObjectId;
+  applicant: { name: string; email: string; image: string | null };
+  businessName: string;
+  businessDescription: string;
+  nidOrDocument: string;
+  authorshipProof: string[];
+  portfolioUrl: string | null;
+  status: ApplicationStatus;
+  rejectionReason: string | null;
+  reviewedBy: ObjectId | null;
+  reviewedAt: Date | null;
+  seed?: boolean;
+  createdAt: Date;
+};
