@@ -37,10 +37,6 @@ function countOrders(id: ObjectId) {
   return getDB().collection("orders").countDocuments({ listingId: id, status: { $nin: ["cancelled"] }, paymentStatus: { $ne: "unpaid" } });
 }
 
-function findCategory(id: ObjectId) {
-  return getDB().collection<CategoryDoc>("categories").findOne({ _id: id });
-}
-
 function findCategoryBySlug(slug: string) {
   return getDB().collection<CategoryDoc>("categories").findOne({ slug });
 }
@@ -56,4 +52,4 @@ function findCredits() {
     .toArray();
 }
 
-export const listingModel = { findMany, findById, insert, update, remove, incrementViews, countOrders, findCategory, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { findMany, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };

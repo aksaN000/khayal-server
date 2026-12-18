@@ -38,6 +38,8 @@ async function updateCategory(req: Request, res: Response) {
   }
   const data = await categoryModel.update(id, changes);
   if (!data) throw new AppError(404, "Category not found");
+  if (changes.name) await categoryModel.syncListings(id, { name: data.name, slug: data.slug });
+  if (changes.isActive === true) await categoryModel.clearPending(id);
   sendResponse(res, { message: "Category updated", data });
 }
 

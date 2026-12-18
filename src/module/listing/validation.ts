@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CONDITIONS, LISTING_KINDS, LISTING_STATUSES } from "../../types/index.js";
 
+export const CATEGORY_NAME = /^[\p{L}\p{N}][\p{L}\p{N} &,'-]*$/u;
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Choose a valid category");
 const year = new Date().getFullYear();
 
@@ -32,6 +33,12 @@ const listingFields = {
   images: z.array(imageSchema).min(1, "Add at least one photo of the work").max(8, "You can add up to 8 photos"),
   price: z.number({ error: "Enter a price" }).int("Use a whole number of taka").min(100, "The price must be at least 100 taka").max(10_000_000, "The price is too high"),
   categoryId: objectId,
+  newCategory: z
+    .string()
+    .trim()
+    .min(3, "The category name must be at least 3 characters")
+    .max(40, "Keep the category name under 40 characters")
+    .regex(CATEGORY_NAME, "Use letters, numbers, spaces and & , ' - in the category name"),
   condition: z.enum(CONDITIONS, { error: "Choose the condition of the work" }),
   location: z.string({ error: "Enter where the work is" }).trim().min(2, "Enter where the work is").max(60),
   kind: z.enum(LISTING_KINDS),
@@ -52,6 +59,8 @@ const listingFields = {
 
 export const createListingSchema = z.object({
   ...listingFields,
+  categoryId: listingFields.categoryId.optional(),
+  newCategory: listingFields.newCategory.optional(),
   kind: listingFields.kind.default("original"),
   depthCm: listingFields.depthCm.default(null),
   year: listingFields.year.default(null),
@@ -59,12 +68,16 @@ export const createListingSchema = z.object({
   edition: listingFields.edition.default(null),
   original: listingFields.original.default(null),
   deliveryFee: listingFields.deliveryFee.default(150),
+}).refine((value) => Boolean(value.categoryId) !== Boolean(value.newCategory), {
+  message: "Choose a category, or suggest a new one",
+  path: ["categoryId"],
 });
 
 export const updateListingSchema = z
   .object(listingFields)
   .partial()
-  .refine((value) => Object.keys(value).length > 0, "Nothing to update");
+  .refine((value) => Object.keys(value).length > 0, "Nothing to update")
+  .refine((value) => !(value.categoryId && value.newCategory), { message: "Choose a category, or suggest a new one, not both", path: ["categoryId"] });
 
 export const reviewListingSchema = z
   .object({

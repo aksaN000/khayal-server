@@ -4,7 +4,9 @@ import type { ListingDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
+import { categoryModel } from "../category/model.js";
 import { listingModel } from "./model.js";
+import { resolveCategory } from "./service.js";
 import { type ListQuery, listQuerySchema } from "./validation.js";
 
 const CONTENT_FIELDS = [
@@ -12,6 +14,7 @@ const CONTENT_FIELDS = [
   "description",
   "images",
   "categoryId",
+  "newCategory",
   "kind",
   "medium",
   "widthCm",
@@ -111,18 +114,17 @@ async function getListing(req: Request, res: Response) {
 }
 
 async function createListing(req: Request, res: Response) {
-  const categoryId = toObjectId(req.body.categoryId)!;
   const sellerId = toObjectId(req.user!.id)!;
-  const [category, seller] = await Promise.all([listingModel.findCategory(categoryId), listingModel.findSeller(sellerId)]);
-  if (!category || !category.isActive) throw new AppError(400, "Choose an active category");
+  const seller = await listingModel.findSeller(sellerId);
   if (!seller) throw new AppError(404, "Your account was not found");
   if (req.body.kind === "print" && !req.body.edition) throw new AppError(400, "Give the edition number of the print, like 7/25");
 
+  const { newCategory, categoryId: _categoryId, ...fields } = req.body;
+  const resolved = await resolveCategory({ categoryId: toObjectId(req.body.categoryId), newCategory }, sellerId, req.body.images[0].thumb);
   const now = new Date();
   const data = await listingModel.insert({
-    ...req.body,
-    categoryId,
-    category: { name: category.name, slug: category.slug },
+    ...fields,
+    ...resolved,
     sellerId,
     seller: {
       id: sellerId,
@@ -139,7 +141,11 @@ async function createListing(req: Request, res: Response) {
     createdAt: now,
     updatedAt: now,
   });
-  sendResponse(res, { statusCode: 201, message: "Your work was sent for review", data });
+  sendResponse(res, {
+    statusCode: 201,
+    message: resolved.categoryPending ? `Your work was sent for review with the new category "${resolved.category.name}"` : "Your work was sent for review",
+    data,
+  });
 }
 
 async function updateListing(req: Request, res: Response) {
@@ -150,12 +156,11 @@ async function updateListing(req: Request, res: Response) {
   if (listing.status === "sold") throw new AppError(409, "A sold work cannot be edited");
   if (listing.hold && listing.hold.until > new Date()) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
 
-  const changes: Partial<ListingDoc> = { ...req.body };
-  if (req.body.categoryId) {
-    const category = await listingModel.findCategory(toObjectId(req.body.categoryId)!);
-    if (!category || !category.isActive) throw new AppError(400, "Choose an active category");
-    changes.categoryId = category._id;
-    changes.category = { name: category.name, slug: category.slug };
+  const { newCategory, categoryId, ...fields } = req.body;
+  const changes: Partial<ListingDoc> = { ...fields };
+  if (categoryId || newCategory) {
+    const cover = req.body.images?.[0]?.thumb ?? listing.images[0]?.thumb ?? "";
+    Object.assign(changes, await resolveCategory({ categoryId: toObjectId(categoryId), newCategory }, listing.sellerId, cover));
   }
 
   const contentChanged = CONTENT_FIELDS.some((field) => field in req.body);
@@ -195,6 +200,10 @@ async function reviewListing(req: Request, res: Response) {
     rejectionReason: approve ? null : req.body.reason,
     ...(approve ? {} : { isFeatured: false }),
   });
+  if (approve && listing.categoryPending) {
+    await categoryModel.update(listing.categoryId, { isActive: true });
+    await categoryModel.clearPending(listing.categoryId);
+  }
   sendResponse(res, { message: approve ? "The work is now live" : "The work was rejected and the artist was told why", data });
 }
 

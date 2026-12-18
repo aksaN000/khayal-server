@@ -102,6 +102,7 @@ export type ListingDoc = {
   price: number;
   categoryId: ObjectId;
   category: { name: string; slug: string };
+  categoryPending?: boolean;
   condition: Condition;
   location: string;
   sellerId: ObjectId;

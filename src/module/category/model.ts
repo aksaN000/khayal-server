@@ -31,6 +31,7 @@ function listWithCounts(includeInactive: boolean) {
           description: 1,
           image: 1,
           isActive: 1,
+          suggested: { $toBool: { $ifNull: ["$suggestedBy", false] } },
           createdAt: 1,
           availableCount: { $ifNull: [{ $first: "$available.n" }, 0] },
           listingCount: { $ifNull: [{ $first: "$all.n" }, 0] },
@@ -62,8 +63,20 @@ function remove(id: ObjectId) {
   return categories().deleteOne({ _id: id });
 }
 
+function findBySlugs(slugs: string[]) {
+  return categories().findOne({ slug: { $in: slugs } });
+}
+
+function syncListings(id: ObjectId, snapshot: { name: string; slug: string }) {
+  return getDB().collection("listings").updateMany({ categoryId: id }, { $set: { category: snapshot } });
+}
+
+function clearPending(id: ObjectId) {
+  return getDB().collection("listings").updateMany({ categoryId: id, categoryPending: true }, { $unset: { categoryPending: "" } });
+}
+
 function countListings(id: ObjectId) {
   return getDB().collection("listings").countDocuments({ categoryId: id });
 }
 
-export const categoryModel = { listWithCounts, findBySlug, findById, create, update, remove, countListings };
+export const categoryModel = { listWithCounts, findBySlug, findBySlugs, findById, create, update, remove, countListings, syncListings, clearPending };
