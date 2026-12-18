@@ -32,7 +32,7 @@ async function remove(comment: CommentDoc) {
 }
 
 function findAuthor(id: ObjectId) {
-  return getDB().collection<UserDoc>("user").findOne({ _id: id }, { projection: { name: 1, image: 1, role: 1, sellerStatus: 1, isBanned: 1 } });
+  return getDB().collection<UserDoc>("user").findOne({ _id: id }, { projection: { name: 1, image: 1, role: 1, sellerStatus: 1, businessName: 1, isBanned: 1 } });
 }
 
 export const commentModel = { insert, findById, forTarget, remove, findAuthor };

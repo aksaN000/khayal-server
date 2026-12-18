@@ -29,6 +29,10 @@ function workItem(work: ListingDoc & { at: Date }, appreciated: boolean) {
     edition: work.edition,
     medium: work.medium,
     size: `${work.widthCm} × ${work.heightCm} cm`,
+    widthCm: work.widthCm,
+    heightCm: work.heightCm,
+    framed: work.framed,
+    images: work.images.map((image) => ({ url: image.url, thumb: image.thumb, zoom: image.zoom, width: image.width, height: image.height, alt: image.alt })),
     after: work.original?.artist ?? null,
     seller: { id: String(work.sellerId), name: work.seller.name, businessName: work.seller.businessName, image: work.seller.image },
     appreciationCount: work.appreciationCount ?? 0,
@@ -41,8 +45,12 @@ function workItem(work: ListingDoc & { at: Date }, appreciated: boolean) {
 async function createPost(req: Request, res: Response) {
   rateLimit(`post:${req.user!.id}`, 10, 60 * 60 * 1000, "You have shared a lot in the last hour. Please wait a little before posting again.");
   const me = toObjectId(req.user!.id)!;
-  const author = await authorSnapshot(me);
+  const author = await authorSnapshot(me, req.body.postAs);
   if (!author) throw new AppError(403, "Your account cannot post right now");
+  if (author.type === "member") {
+    throw new AppError(403, "Sharing is for artists and studios. If you make art, switch on \"I make art\" in your profile and you can share too.");
+  }
+  if (req.body.postAs === "studio" && author.type !== "studio") throw new AppError(403, "Only verified artists can post as their studio");
   let linkedListing: PostDoc["linkedListing"] = null;
   const linkedListingId = toObjectId(req.body.linkedListingId);
   if (linkedListingId) {
@@ -54,6 +62,7 @@ async function createPost(req: Request, res: Response) {
   const data = await postModel.insert({
     authorId: me,
     author,
+    postedAs: author.type === "studio" ? "studio" : "self",
     kind: req.body.kind,
     caption: req.body.caption,
     images: req.body.images,
@@ -61,6 +70,9 @@ async function createPost(req: Request, res: Response) {
     linkedListing,
     appreciationCount: 0,
     commentCount: 0,
+    views: 0,
+    pinned: false,
+    editedAt: null,
     isHidden: false,
     hiddenReason: null,
     createdAt: now,
@@ -82,7 +94,18 @@ async function loadOwn(req: Request) {
 async function updatePost(req: Request, res: Response) {
   const { id, isAdmin } = await loadOwn(req);
   if (isAdmin) throw new AppError(403, "Admins can hide posts but not edit them");
-  sendResponse(res, { message: "Caption updated", data: await postModel.update(id, { caption: req.body.caption }) });
+  const changes: Partial<PostDoc> = { editedAt: new Date() };
+  changes.caption = req.body.caption;
+  const [data] = await decorate([(await postModel.update(id, changes))!], toObjectId(req.user!.id));
+  sendResponse(res, { message: "Post updated", data });
+}
+
+async function pinPost(req: Request, res: Response) {
+  const { id, post, isAdmin } = await loadOwn(req);
+  if (isAdmin) throw new AppError(403, "Only the author can pin a post");
+  const pinned = req.body.pinned !== false;
+  const data = await postModel.pin(post.authorId, id, pinned);
+  sendResponse(res, { message: pinned ? "Pinned to the top of your profile" : "Unpinned", data });
 }
 
 async function deletePost(req: Request, res: Response) {
@@ -97,6 +120,10 @@ async function getPost(req: Request, res: Response) {
   const post = await postModel.findById(id);
   const canSeeHidden = req.user && (req.user.role === "admin" || post?.authorId.equals(req.user.id));
   if (!post || ((post.isHidden || post.authorBanned) && !canSeeHidden)) throw new AppError(404, "This post could not be found");
+  if (!req.user || !post.authorId.equals(req.user.id)) {
+    await postModel.addView(id);
+    post.views = (post.views ?? 0) + 1;
+  }
   const [data] = await decorate([post], toObjectId(req.user?.id));
   sendResponse(res, { message: "Post retrieved", data });
 }
@@ -107,21 +134,25 @@ async function getFeed(req: Request, res: Response) {
 
   if (query.author) {
     const author = toObjectId(query.author)!;
-    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit);
+    const [rows, total] = await postModel.byAuthor(author, (query.page - 1) * query.limit, query.limit, { kind: query.kind, from: query.from });
     const items = (await decorate(rows, viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Posts retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
     return;
   }
 
   if (query.tab === "discover" || !viewer) {
-    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1);
+    const rows = await postModel.popular((query.page - 1) * query.limit, query.limit + 1, { kind: query.kind, from: query.from });
     const items = (await decorate(rows.slice(0, query.limit), viewer)).map((post) => ({ type: "post" as const, at: post.createdAt, post }));
     sendResponse(res, { message: "Discover", data: { items, nextPage: rows.length > query.limit ? query.page + 1 : null } });
     return;
   }
 
   const followed = await followModel.followingIds(viewer);
-  const [rows, works] = await Promise.all([postModel.postsBefore([...followed, viewer], query.before, query.limit + 1), postModel.worksBefore(followed, query.before, query.limit + 1)]);
+  const filtered = Boolean(query.kind || query.from);
+  const [rows, works] = await Promise.all([
+    postModel.postsBefore([...followed, viewer], query.before, query.limit + 1, { kind: query.kind, from: query.from }),
+    filtered ? Promise.resolve([]) : postModel.worksBefore(followed, query.before, query.limit + 1),
+  ]);
   const [posts, workLikes] = await Promise.all([decorate(rows, viewer), postModel.appreciatedBy(viewer, "listing", works.map((work) => work._id))]);
   const merged = [
     ...posts.map((post) => ({ type: "post" as const, at: post.createdAt, post })),
@@ -135,4 +166,4 @@ async function getFeed(req: Request, res: Response) {
   });
 }
 
-export const postController = { createPost, updatePost, deletePost, getPost, getFeed };
+export const postController = { createPost, updatePost, pinPost, deletePost, getPost, getFeed };

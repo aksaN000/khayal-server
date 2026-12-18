@@ -8,11 +8,19 @@ const users = () => getDB().collection<UserDoc>("user");
 
 const VISIBLE: Filter<PostDoc> = { isHidden: { $ne: true }, authorBanned: { $ne: true } };
 
-export async function authorSnapshot(id: ObjectId): Promise<AuthorSnapshot | null> {
-  const user = await users().findOne({ _id: id }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, city: 1, isBanned: 1 } });
+export function identityOf(user: UserDoc, as: "self" | "studio"): AuthorSnapshot {
+  const verified = user.role === "seller" && user.sellerStatus === "approved";
+  if (as === "studio" && verified && user.businessName) {
+    return { id: user._id, name: user.businessName, image: user.image ?? null, businessName: user.businessName, isArtist: true, type: "studio", city: user.city ?? null };
+  }
+  const makesArt = verified || user.role === "seller" || Boolean(user.sellerStatus) || Boolean(user.makesArt);
+  return { id: user._id, name: user.name, image: user.image ?? null, businessName: null, isArtist: verified, type: makesArt ? "artist" : "member", city: user.city ?? null };
+}
+
+export async function authorSnapshot(id: ObjectId, as: "self" | "studio" = "self"): Promise<AuthorSnapshot | null> {
+  const user = await users().findOne({ _id: id }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, makesArt: 1, city: 1, isBanned: 1 } });
   if (!user || user.isBanned) return null;
-  const isArtist = user.role === "seller" && user.sellerStatus === "approved";
-  return { id: user._id, name: user.name, image: user.image ?? null, businessName: isArtist ? (user.businessName ?? null) : null, isArtist, city: user.city ?? null };
+  return identityOf(user, as);
 }
 
 async function insert(doc: Omit<PostDoc, "_id">) {
@@ -40,8 +48,15 @@ async function remove(id: ObjectId) {
   ]);
 }
 
-function postsBefore(authorIds: ObjectId[] | null, before: Date | undefined, limit: number) {
-  const filter: Filter<PostDoc> = { ...VISIBLE, ...(authorIds ? { authorId: { $in: authorIds } } : {}), ...(before ? { createdAt: { $lt: before } } : {}) };
+export type PostFilter = { kind?: PostDoc["kind"]; from?: "artist" | "studio" };
+
+const extra = (f: PostFilter = {}): Filter<PostDoc> => ({
+  ...(f.kind ? { kind: f.kind } : {}),
+  ...(f.from ? { "author.type": f.from } : {}),
+});
+
+function postsBefore(authorIds: ObjectId[] | null, before: Date | undefined, limit: number, f: PostFilter = {}) {
+  const filter: Filter<PostDoc> = { ...VISIBLE, ...extra(f), ...(authorIds ? { authorId: { $in: authorIds } } : {}), ...(before ? { createdAt: { $lt: before } } : {}) };
   return posts().find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
@@ -58,11 +73,11 @@ function worksBefore(sellerIds: ObjectId[], before: Date | undefined, limit: num
     .toArray();
 }
 
-function popular(skip: number, limit: number) {
-  const since = new Date(Date.now() - 120 * 24 * 3600 * 1000);
+function popular(skip: number, limit: number, f: PostFilter = {}) {
+  const since = new Date(Date.now() - (f.kind || f.from ? 3650 : 120) * 24 * 3600 * 1000);
   return posts()
     .aggregate<PostDoc>([
-      { $match: { ...VISIBLE, createdAt: { $gte: since } } },
+      { $match: { ...VISIBLE, ...extra(f), createdAt: { $gte: since } } },
       {
         $addFields: {
           score: {
@@ -81,11 +96,18 @@ function popular(skip: number, limit: number) {
     .toArray();
 }
 
-function byAuthor(authorId: ObjectId, skip: number, limit: number) {
-  return Promise.all([
-    posts().find({ ...VISIBLE, authorId }).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
-    posts().countDocuments({ ...VISIBLE, authorId }),
-  ]);
+function byAuthor(authorId: ObjectId, skip: number, limit: number, f: PostFilter = {}) {
+  const filter: Filter<PostDoc> = { ...VISIBLE, ...extra(f), authorId };
+  return Promise.all([posts().find(filter).sort({ pinned: -1, createdAt: -1 }).skip(skip).limit(limit).toArray(), posts().countDocuments(filter)]);
+}
+
+function addView(id: ObjectId) {
+  return posts().updateOne({ _id: id }, { $inc: { views: 1 } });
+}
+
+async function pin(authorId: ObjectId, id: ObjectId, pinned: boolean) {
+  if (pinned) await posts().updateMany({ authorId, pinned: true }, { $set: { pinned: false } });
+  return posts().findOneAndUpdate({ _id: id, authorId }, { $set: { pinned } }, { returnDocument: "after" });
 }
 
 async function appreciatedBy(userId: ObjectId | null, targetType: TargetType, ids: ObjectId[]) {
@@ -105,8 +127,11 @@ function topComments(ids: ObjectId[]) {
     .toArray();
 }
 
-function refreshAuthor(authorId: ObjectId, author: AuthorSnapshot) {
-  return posts().updateMany({ authorId }, { $set: { author } });
+function refreshAuthor(user: UserDoc) {
+  return Promise.all([
+    posts().updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: identityOf(user, "studio") } }),
+    posts().updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: identityOf(user, "self") } }),
+  ]);
 }
 
-export const postModel = { insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };
+export const postModel = { addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };

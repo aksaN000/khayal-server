@@ -29,11 +29,14 @@ async function addComment(req: Request, res: Response) {
     parentAuthor = parent.authorId;
   }
 
+  const ownTarget = target.ownerId.equals(me);
+  const verified = author.role === "seller" && author.sellerStatus === "approved" && Boolean(author.businessName);
+  const asStudio = ownTarget && verified && (req.body.targetType === "listing" || target.postedAs === "studio");
   const data = await commentModel.insert({
     targetType: req.body.targetType,
     targetId,
     authorId: me,
-    author: { name: author.name, image: author.image ?? null, isArtist: author.role === "seller" && author.sellerStatus === "approved" },
+    author: { name: asStudio ? author.businessName! : author.name, image: author.image ?? null, isArtist: author.role === "seller" && author.sellerStatus === "approved", asStudio },
     parentId,
     text: req.body.text,
     isHidden: false,

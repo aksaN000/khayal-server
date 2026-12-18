@@ -6,13 +6,13 @@ const appreciations = () => getDB().collection<AppreciationDoc>("appreciations")
 const posts = () => getDB().collection<PostDoc>("posts");
 const listings = () => getDB().collection<ListingDoc>("listings");
 
-export type TargetInfo = { ownerId: ObjectId; title: string; link: string; image: string | null; text: string };
+export type TargetInfo = { ownerId: ObjectId; title: string; link: string; image: string | null; text: string; postedAs?: "self" | "studio" };
 
 export async function targetInfo(targetType: TargetType, id: ObjectId): Promise<TargetInfo | null> {
   if (targetType === "post") {
-    const post = await posts().findOne({ _id: id, isHidden: { $ne: true }, authorBanned: { $ne: true } }, { projection: { authorId: 1, caption: 1, images: { $slice: 1 } } });
+    const post = await posts().findOne({ _id: id, isHidden: { $ne: true }, authorBanned: { $ne: true } }, { projection: { authorId: 1, caption: 1, postedAs: 1, images: { $slice: 1 } } });
     if (!post) return null;
-    return { ownerId: post.authorId, title: post.caption.slice(0, 60), link: `/posts/${String(id)}`, image: post.images[0]?.thumb ?? post.images[0]?.url ?? null, text: post.caption };
+    return { ownerId: post.authorId, title: post.caption.slice(0, 60), link: `/posts/${String(id)}`, image: post.images[0]?.thumb ?? post.images[0]?.url ?? null, text: post.caption, postedAs: post.postedAs };
   }
   const work = await listings().findOne({ _id: id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: { sellerId: 1, title: 1, images: { $slice: 1 } } });
   if (!work) return null;

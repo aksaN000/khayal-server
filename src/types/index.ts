@@ -39,6 +39,7 @@ export type UserDoc = {
   sellerStatus?: SellerStatus | null;
   businessName?: string | null;
   businessDescription?: string | null;
+  makesArt?: boolean;
   phone?: string | null;
   address?: string | null;
   city?: string | null;
@@ -250,7 +251,9 @@ export type NotificationDoc = {
 export const POST_KINDS = ["process", "sketch", "finished", "visit", "thought"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
-export type AuthorSnapshot = { id: ObjectId; name: string; image: string | null; businessName: string | null; isArtist: boolean; city: string | null };
+export type AuthorType = "artist" | "studio" | "member";
+
+export type AuthorSnapshot = { id: ObjectId; name: string; image: string | null; businessName: string | null; isArtist: boolean; type: AuthorType; city: string | null };
 
 export type PostImage = { url: string; thumb?: string; width?: number; height?: number; label?: string; alt?: string };
 
@@ -261,10 +264,14 @@ export type PostDoc = {
   kind: PostKind;
   caption: string;
   images: PostImage[];
+  postedAs: "self" | "studio";
   linkedListingId: ObjectId | null;
   linkedListing: { title: string; price: number; image: string; status: string } | null;
   appreciationCount: number;
   commentCount: number;
+  views: number;
+  pinned: boolean;
+  editedAt: Date | null;
   isHidden: boolean;
   hiddenReason: string | null;
   authorBanned?: boolean;
@@ -281,7 +288,7 @@ export type CommentDoc = {
   targetType: TargetType;
   targetId: ObjectId;
   authorId: ObjectId;
-  author: { name: string; image: string | null; isArtist: boolean };
+  author: { name: string; image: string | null; isArtist: boolean; asStudio?: boolean };
   parentId: ObjectId | null;
   text: string;
   isHidden: boolean;

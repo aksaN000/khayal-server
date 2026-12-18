@@ -10,6 +10,7 @@ router.get("/feed", optionalUser, postController.getFeed);
 router.post("/", verifyToken, validateRequest(createPostSchema), postController.createPost);
 router.get("/:id", optionalUser, postController.getPost);
 router.patch("/:id", verifyToken, validateRequest(updatePostSchema), postController.updatePost);
+router.patch("/:id/pin", verifyToken, postController.pinPost);
 router.delete("/:id", verifyToken, postController.deletePost);
 
 export const postRoutes = router;

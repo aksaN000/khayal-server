@@ -1,6 +1,7 @@
 import type { Filter, ObjectId, Sort } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { AppError } from "../../utils/AppError.js";
+import { identityOf } from "../post/model.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 
 const users = () => getDB().collection<UserDoc>("user");
@@ -32,23 +33,18 @@ function syncSellerSnapshot(user: UserDoc) {
 }
 
 async function syncCommunity(user: UserDoc) {
-  const isArtist = user.role === "seller" && user.sellerStatus === "approved";
   const banned = Boolean(user.isBanned);
+  const self = identityOf(user, "self");
+  const studio = identityOf(user, "studio");
   await Promise.all([
-    getDB()
-      .collection("posts")
-      .updateMany(
-        { authorId: user._id },
-        {
-          $set: {
-            author: { id: user._id, name: user.name, image: user.image ?? null, businessName: isArtist ? (user.businessName ?? null) : null, isArtist, city: user.city ?? null },
-            authorBanned: banned,
-          },
-        },
-      ),
+    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned } }),
+    getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned } }),
     getDB()
       .collection("comments")
-      .updateMany({ authorId: user._id }, { $set: { "author.name": user.name, "author.image": user.image ?? null, "author.isArtist": isArtist, authorBanned: banned } }),
+      .updateMany({ authorId: user._id, "author.asStudio": true }, { $set: { "author.name": studio.name, "author.image": studio.image, "author.isArtist": studio.isArtist, authorBanned: banned } }),
+    getDB()
+      .collection("comments")
+      .updateMany({ authorId: user._id, "author.asStudio": { $ne: true } }, { $set: { "author.name": self.name, "author.image": self.image, "author.isArtist": self.isArtist, authorBanned: banned } }),
   ]);
 }
 

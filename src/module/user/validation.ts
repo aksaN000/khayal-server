@@ -18,6 +18,7 @@ export const updateProfileSchema = z
     city: optionalText(60),
     bio: optionalText(600),
     businessName: optionalText(80),
+    makesArt: z.boolean().optional(),
     businessDescription: optionalText(1000),
     portfolioUrl: z.url("Add a valid link").nullable().optional().or(z.literal("").transform(() => null)),
     coverImage: z.url().nullable().optional(),
