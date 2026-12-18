@@ -1,0 +1,302 @@
+import { type Content, type FunctionDeclaration, GoogleGenAI, type Part, Type } from "@google/genai";
+import { ObjectId } from "mongodb";
+import { env } from "../../config/env.js";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { PLATFORM_FACTS } from "./knowledge.js";
+import { EMBED_DIMS, rubaiModel } from "./model.js";
+
+const CHAT_MODEL = () => process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
+const EMBED_MODEL = "gemini-embedding-2";
+const IMAGE_HOSTS = ["aksan000.github.io", "i.ibb.co", "ibb.co"];
+const MAX_ROUNDS = 4;
+
+let client: GoogleGenAI | null = null;
+
+function ai() {
+  const apiKey = env.geminiKey();
+  if (!apiKey) throw new AppError(503, "Rubai is not set up yet. Please try again later.");
+  client ??= new GoogleGenAI({ apiKey, apiVersion: "v1beta", httpOptions: { timeout: 45_000 } });
+  return client;
+}
+
+function friendly(error: unknown): never {
+  if (error instanceof AppError) throw error;
+  const status = (error as { status?: number }).status;
+  if (status === 429) throw new AppError(429, "Rubai is answering many people right now. Please try again in a minute.");
+  console.error("Rubai error:", status ?? "", (error as Error).message?.slice(0, 300));
+  throw new AppError(503, "Rubai could not answer just now. Please try again in a moment.");
+}
+
+async function fetchImage(url: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new AppError(400, "That image link is not valid");
+  }
+  if (parsed.protocol !== "https:" || !IMAGE_HOSTS.includes(parsed.hostname)) throw new AppError(400, "Rubai can only read images uploaded to Khayal");
+  const response = await fetch(parsed, { signal: AbortSignal.timeout(15_000) });
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || !type.startsWith("image/")) throw new AppError(400, "The image could not be read");
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > 6 * 1024 * 1024) throw new AppError(400, "The image is too large for Rubai to read");
+  return { mimeType: type.split(";")[0], data: buffer.toString("base64") };
+}
+
+export async function embedText(text: string) {
+  try {
+    const result = await ai().models.embedContent({ model: EMBED_MODEL, contents: [text], config: { outputDimensionality: EMBED_DIMS } });
+    return result.embeddings?.[0]?.values ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function embedImage(url: string) {
+  const image = await fetchImage(url);
+  const result = await ai().models.embedContent({ model: EMBED_MODEL, contents: [{ parts: [{ inlineData: image }] }], config: { outputDimensionality: EMBED_DIMS } });
+  return result.embeddings?.[0]?.values ?? null;
+}
+
+export async function embedListing(id: ObjectId, imageUrl: string) {
+  const vector = await embedImage(imageUrl);
+  if (vector) await rubaiModel.saveEmbedding(id, vector);
+  return Boolean(vector);
+}
+
+async function withRetry<T>(run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status !== undefined && status < 500) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    return run();
+  }
+}
+
+const TOOLS: FunctionDeclaration[] = [
+  {
+    name: "search_works",
+    description:
+      "Search the works on offer on Khayal. Use it for every recommendation. 'mood' is a free description of the look and feeling (colours, subject, atmosphere) and is matched visually against the artworks; 'keywords' matches titles, artists and mediums. Prices are in taka. Sizes are in centimetres (1 foot is about 30 cm).",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        mood: { type: Type.STRING, description: "Look and feeling, e.g. 'calm soft blue river at dusk'" },
+        keywords: { type: Type.STRING, description: "Words for titles, artist names or mediums, e.g. 'Hokusai woodblock'" },
+        category: { type: Type.STRING, description: "A category slug from the list in your instructions" },
+        minPrice: { type: Type.NUMBER },
+        maxPrice: { type: Type.NUMBER },
+        framed: { type: Type.BOOLEAN },
+        minWidthCm: { type: Type.NUMBER },
+        maxWidthCm: { type: Type.NUMBER },
+        maxHeightCm: { type: Type.NUMBER },
+        location: { type: Type.STRING, description: "City the work ships from" },
+      },
+    },
+  },
+  {
+    name: "get_work",
+    description: "Get the full details of one work by its id: description, the original artist, date and the museum that holds the original, with its source link. Use it before answering questions about a specific work.",
+    parameters: { type: Type.OBJECT, properties: { id: { type: Type.STRING } }, required: ["id"] },
+  },
+];
+
+type Row = Awaited<ReturnType<typeof rubaiModel.search>>[number];
+
+const compact = (row: Row) => ({
+  id: String(row._id),
+  title: row.title,
+  after: row.original?.artist ?? null,
+  studio: row.seller?.businessName ?? row.seller?.name,
+  category: row.category?.name,
+  medium: row.medium,
+  size: `${row.widthCm} x ${row.heightCm} cm`,
+  framed: row.framed,
+  type: row.kind === "print" ? `numbered print ${row.edition ?? ""}`.trim() : "original",
+  shipsFrom: row.location,
+  price: row.price,
+});
+
+async function runTool(name: string, args: Record<string, unknown>, seen: Set<string>) {
+  if (name === "search_works") {
+    const mood = typeof args.mood === "string" ? args.mood.slice(0, 300) : "";
+    const keywords = typeof args.keywords === "string" ? args.keywords.slice(0, 120) : "";
+    const vector = mood ? await embedText(mood) : null;
+    const num = (key: string) => (typeof args[key] === "number" && Number.isFinite(args[key]) ? (args[key] as number) : undefined);
+    const rows = await rubaiModel.search({
+      text: keywords || mood || undefined,
+      vector: vector ?? undefined,
+      category: typeof args.category === "string" ? args.category : undefined,
+      minPrice: num("minPrice"),
+      maxPrice: num("maxPrice"),
+      framed: typeof args.framed === "boolean" ? args.framed : undefined,
+      minWidthCm: num("minWidthCm"),
+      maxWidthCm: num("maxWidthCm"),
+      maxHeightCm: num("maxHeightCm"),
+      location: typeof args.location === "string" ? args.location.slice(0, 40) : undefined,
+      limit: 8,
+    });
+    rows.forEach((row) => seen.add(String(row._id)));
+    return { results: rows.map(compact), note: rows.length ? undefined : "Nothing matched. Suggest loosening the budget, size or category." };
+  }
+  if (name === "get_work") {
+    const id = toObjectId(args.id);
+    const row = id ? await rubaiModel.findDetail(id) : null;
+    if (!row) return { error: "No work with that id is on Khayal." };
+    seen.add(String(row._id));
+    return {
+      ...compact(row as Row),
+      status: row.status === "sold" ? "sold" : "available",
+      description: row.description,
+      original: row.original ? { artist: row.original.artist, title: row.original.title, date: row.original.date, medium: row.original.medium, heldBy: row.original.holder, source: row.original.sourceUrl, licence: row.original.license } : null,
+    };
+  }
+  return { error: "Unknown tool" };
+}
+
+function systemPrompt(categories: { name: string; slug: string }[], context: string | null) {
+  return `You are Rubai, the art guide of Khayal, a calm online home for Bangladeshi art. Your name comes from the ruba'i, the four-line Persian poem: you help people find art from a few lines about their room, light, feeling and budget.
+
+Voice: warm, brief and plain. Two to four short sentences before any recommendations. British spelling. Never pushy or salesy; you are a guide, not a shop assistant. Reply in Bangla if the person writes in Bangla.
+
+Rules you must follow:
+- Recommend works ONLY from search_works or get_work results in this conversation. Never invent works, artists, prices, sizes or availability.
+- Whenever you suggest a kind of work (for example "a botanical study would hang well beside it"), call search_works first and show real ones as cards instead of describing imaginary ones.
+- Put each recommended work on its own line exactly as [[work:ID|why it fits, at most 6 words]]. Recommend at most 4. The page shows each one as a card with its real price, size and image, so do not write prices or sizes yourself.
+- For facts about a specific work or its original artist, call get_work and only use what it returns; mention that the original is held by the named museum. If you do not know, say so.
+- For how buying, delivery, refunds and selling work, use only the facts below.
+- If nothing fits, say so kindly and suggest how to widen the search.
+- End every reply with [[next:three short follow-up questions the person might ask, separated by |]].
+- Never ask for or repeat personal details such as phone numbers, addresses or emails.
+
+Category slugs: ${categories.map((c) => `${c.slug} (${c.name})`).join(", ")}.
+${context ? `\nThe person is currently looking at this work on the site: ${context}\n` : ""}
+${PLATFORM_FACTS}`;
+}
+
+export type ChatMessage = { role: "user" | "model"; text: string };
+
+export type RubaiCard = { id: string; title: string; artist: string; studio: string; image: string; price: number; size: string; framed: boolean; type: string; why: string; available: boolean };
+
+const AMOUNT = /(?:৳|tk\.?|bdt|taka)\s?(\d[\d,]*)|(\d[\d,]{2,})\s?(?:৳|tk\b|bdt|taka)/gi;
+
+export async function chat(history: ChatMessage[], contextId: string | null) {
+  const categories = await rubaiModel.listCategories();
+  let context: string | null = null;
+  const contextObjectId = toObjectId(contextId);
+  if (contextObjectId) {
+    const work = await rubaiModel.findDetail(contextObjectId);
+    if (work) context = `"${work.title}" (id ${String(work._id)}), ${work.original?.artist ? `after ${work.original.artist}, ` : ""}${work.category?.name}, ${work.widthCm} x ${work.heightCm} cm, ${work.status === "sold" ? "sold" : "available"}.`;
+  }
+
+  const contents: Content[] = history.map((message) => ({ role: message.role, parts: [{ text: message.text }] }));
+  const seen = new Set<string>();
+  let text = "";
+
+  try {
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const response = await withRetry(() =>
+        ai().models.generateContent({
+        model: CHAT_MODEL(),
+        contents,
+        config: { systemInstruction: systemPrompt(categories, context), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900 },
+        }),
+      );
+      const calls = response.functionCalls ?? [];
+      if (calls.length === 0 || round === MAX_ROUNDS - 1) {
+        text = response.text ?? "";
+        break;
+      }
+      contents.push({ role: "model", parts: response.candidates?.[0]?.content?.parts ?? calls.map((call) => ({ functionCall: call }) as Part) });
+      const results: Part[] = [];
+      for (const call of calls) {
+        const output = await runTool(call.name ?? "", (call.args ?? {}) as Record<string, unknown>, seen);
+        results.push({ functionResponse: { id: call.id, name: call.name, response: output } });
+      }
+      contents.push({ role: "user", parts: results });
+    }
+  } catch (error) {
+    friendly(error);
+  }
+
+  const picks: { id: string; why: string }[] = [];
+  for (const match of text.matchAll(/\[\[work:([a-f\d]{24})\|?([^\]]*)\]\]/gi)) {
+    if (!picks.some((pick) => pick.id === match[1]) && picks.length < 4) picks.push({ id: match[1], why: match[2].trim().slice(0, 60) });
+  }
+  const next = (text.match(/\[\[next:([^\]]*)\]\]/i)?.[1] ?? "")
+    .split("|")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 2 && item.length < 90)
+    .slice(0, 3);
+
+  const verified = picks.length ? await rubaiModel.findPublic(picks.map((pick) => new ObjectId(pick.id))) : [];
+  const byId = new Map(verified.map((row) => [String(row._id), row]));
+  const cards: RubaiCard[] = picks
+    .filter((pick) => byId.has(pick.id) && (seen.has(pick.id) || history.some((m) => m.text.includes(pick.id))))
+    .map((pick) => {
+      const row = byId.get(pick.id)!;
+      return {
+        id: pick.id,
+        title: row.title,
+        artist: row.original?.artist ?? row.seller.businessName ?? row.seller.name,
+        studio: row.seller.businessName ?? row.seller.name,
+        image: row.images[0]?.thumb ?? row.images[0]?.url ?? "",
+        price: row.price,
+        size: `${row.widthCm} × ${row.heightCm} cm`,
+        framed: row.framed,
+        type: row.kind === "print" ? "Fine-art print" : "Original",
+        why: pick.why,
+        available: row.status === "approved",
+      };
+    });
+
+  const allowed = new Set<number>([...cards.flatMap((card) => [card.price]), ...[...(history.at(-1)?.text ?? "").matchAll(/\d[\d,]*/g)].map((m) => Number(m[0].replace(/,/g, "")))]);
+  const reply = text
+    .replace(/\[\[work:[^\]]*\]\]/gi, "")
+    .replace(/\[\[next:[^\]]*\]\]/gi, "")
+    .replace(AMOUNT, (whole, a, b) => (allowed.has(Number(String(a ?? b).replace(/,/g, ""))) ? whole : "the listed price"))
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return {
+    reply: reply || (cards.length ? "Here are a few works that fit." : "I could not find an answer to that. Could you tell me a little more?"),
+    cards,
+    next,
+  };
+}
+
+export async function describeImage(imageUrl: string, language: "en" | "bn", hints: { title?: string; medium?: string }) {
+  const image = await fetchImage(imageUrl);
+  try {
+    const response = await withRetry(() => ai().models.generateContent({
+      model: CHAT_MODEL(),
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: image },
+            {
+              text: `You help an artist list their own work on Khayal, an online home for Bangladeshi art. Look at this photo of the artwork${hints.title ? ` titled "${hints.title}"` : ""}${hints.medium ? ` (${hints.medium})` : ""}.
+Write in ${language === "bn" ? "Bangla" : "English (British spelling)"}:
+1. altText: one plain sentence describing what is visible, for people using screen readers, at most 20 words.
+2. description: two or three calm sentences a collector would like to read about what the work shows, its colours and mood. Do not invent the artist's intentions, materials you cannot see, history or prices. No exclamation marks.`,
+            },
+          ],
+        },
+      ],
+      config: {
+        temperature: 0.5,
+        responseMimeType: "application/json",
+        responseSchema: { type: Type.OBJECT, properties: { altText: { type: Type.STRING }, description: { type: Type.STRING } }, required: ["altText", "description"] },
+      },
+    }));
+    const data = JSON.parse(response.text ?? "{}") as { altText?: string; description?: string };
+    if (!data.altText || !data.description) throw new AppError(503, "Rubai could not describe this image. Please try again.");
+    return { altText: data.altText.slice(0, 200), description: data.description.slice(0, 1200) };
+  } catch (error) {
+    friendly(error);
+  }
+}
