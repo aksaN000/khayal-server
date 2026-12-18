@@ -1,119 +1,298 @@
-import type { ObjectId } from "mongodb";
+import type { Document, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 
-function monthsBack(count: number) {
+export const RANGES = { "7d": 7, "30d": 30, "90d": 90, "12m": 365 } as const;
+export type Range = keyof typeof RANGES;
+
+const TZ = "Asia/Dhaka";
+const DAY = 24 * 60 * 60 * 1000;
+
+function window(range: Range) {
   const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1), 1));
+  const days = RANGES[range];
+  const start = new Date(now.getTime() - days * DAY);
+  const previousStart = new Date(start.getTime() - days * DAY);
+  const unit = range === "12m" ? "month" : range === "90d" ? "week" : "day";
+  return { now, start, previousStart, unit } as const;
 }
 
-async function adminOverview() {
-  const db = getDB();
-  const since = monthsBack(6);
-  const [users, listingStatus, applications, orderStats, monthlyListings, monthlyOrders, topCategories] = await Promise.all([
-    db
-      .collection("user")
-      .aggregate([
-        { $group: { _id: { role: "$role", sellerStatus: "$sellerStatus" }, n: { $sum: 1 }, banned: { $sum: { $cond: ["$isBanned", 1, 0] } } } },
-        { $project: { _id: 0, role: { $ifNull: ["$_id.role", "user"] }, sellerStatus: "$_id.sellerStatus", n: 1, banned: 1 } },
-      ])
-      .toArray(),
-    db
-      .collection("listings")
-      .aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }])
-      .toArray(),
-    db.collection("sellerApplications").countDocuments({ status: "pending" }),
-    db
-      .collection("orders")
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            orders: { $sum: 1 },
-            paid: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0] } },
-            revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$amount", 0] } },
-          },
+type Metric = { current: number; previous: number; series: { t: string; v: number }[] };
+
+async function metric(collection: string, match: Document, value: Document | number | string, range: Range): Promise<Metric> {
+  const { start, previousStart, unit } = window(range);
+  const [result] = await getDB()
+    .collection(collection)
+    .aggregate([
+      { $match: { ...match, createdAt: { $gte: previousStart } } },
+      {
+        $facet: {
+          current: [{ $match: { createdAt: { $gte: start } } }, { $group: { _id: null, v: { $sum: value } } }],
+          previous: [{ $match: { createdAt: { $lt: start } } }, { $group: { _id: null, v: { $sum: value } } }],
+          series: [
+            { $match: { createdAt: { $gte: start } } },
+            { $group: { _id: { $dateTrunc: { date: "$createdAt", unit, timezone: TZ } }, v: { $sum: value } } },
+            { $sort: { _id: 1 } },
+            { $project: { _id: 0, t: { $dateToString: { date: "$_id", format: "%Y-%m-%d", timezone: TZ } }, v: 1 } },
+          ],
         },
-        { $project: { _id: 0, orders: 1, paid: 1, revenue: 1, platformFee: { $round: [{ $multiply: ["$revenue", 0.12] }, 0] } } },
-      ])
-      .toArray(),
-    db
-      .collection("listings")
-      .aggregate([
-        { $match: { createdAt: { $gte: since } } },
-        { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, n: { $sum: 1 } } },
-        { $sort: { _id: 1 } },
-        { $project: { _id: 0, month: "$_id", n: 1 } },
-      ])
-      .toArray(),
-    db
-      .collection("orders")
-      .aggregate([
-        { $match: { createdAt: { $gte: since }, paymentStatus: { $in: ["paid", "refunded"] } } },
-        { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, orders: { $sum: 1 }, revenue: { $sum: "$amount" } } },
-        { $sort: { _id: 1 } },
-        { $project: { _id: 0, month: "$_id", orders: 1, revenue: 1 } },
-      ])
-      .toArray(),
-    db
-      .collection("listings")
-      .aggregate([
-        { $match: { status: { $in: ["approved", "sold"] } } },
-        { $group: { _id: "$categoryId", n: { $sum: 1 }, views: { $sum: "$views" } } },
-        { $lookup: { from: "categories", localField: "_id", foreignField: "_id", as: "category" } },
-        { $unwind: "$category" },
-        { $project: { _id: 0, name: "$category.name", slug: "$category.slug", n: 1, views: 1 } },
-        { $sort: { n: -1 } },
-        { $limit: 8 },
-      ])
-      .toArray(),
-  ]);
-  return { users, listingStatus, pendingApplications: applications, orders: orderStats[0] ?? { orders: 0, paid: 0, revenue: 0, platformFee: 0 }, monthlyListings, monthlyOrders, topCategories, since };
+      },
+    ])
+    .toArray();
+  return {
+    current: result?.current[0]?.v ?? 0,
+    previous: result?.previous[0]?.v ?? 0,
+    series: (result?.series ?? []) as Metric["series"],
+  };
 }
 
-async function sellerOverview(sellerId: ObjectId) {
+function bucketKeys(range: Range) {
+  const { start, now, unit } = window(range);
+  const keys: string[] = [];
+  const cursor = new Date(start);
+  const fmt = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  if (unit === "month") {
+    cursor.setUTCDate(1);
+    while (cursor <= now) {
+      keys.push(`${fmt(cursor).slice(0, 7)}-01`);
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    }
+  } else {
+    const step = unit === "week" ? 7 : 1;
+    if (unit === "week") cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
+    while (cursor <= now) {
+      keys.push(fmt(cursor));
+      cursor.setUTCDate(cursor.getUTCDate() + step);
+    }
+  }
+  return { keys, unit };
+}
+
+function fill(series: Metric["series"], keys: string[]) {
+  const map = new Map(series.map((point) => [point.t, point.v]));
+  return keys.map((t) => ({ t, v: map.get(t) ?? 0 }));
+}
+
+async function activity(sellerId?: ObjectId) {
   const db = getDB();
-  const since = monthsBack(6);
-  const [listingStatus, sales, monthly, views] = await Promise.all([
+  const listingMatch = sellerId ? { sellerId } : {};
+  const [works, applications, orders, reviews, people, messages] = await Promise.all([
+    db
+      .collection("listings")
+      .find(listingMatch, { projection: { title: 1, status: 1, createdAt: 1, updatedAt: 1, "seller.name": 1 } })
+      .sort({ updatedAt: -1 })
+      .limit(8)
+      .toArray(),
+    sellerId ? [] : db.collection("sellerApplications").find({}, { projection: { businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+    db
+      .collection("orders")
+      .find(sellerId ? { sellerId } : {}, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1 } })
+      .sort({ updatedAt: -1 })
+      .limit(8)
+      .toArray(),
+    db
+      .collection("reviews")
+      .find(sellerId ? { sellerId } : {}, { projection: { rating: 1, "reviewer.name": 1, createdAt: 1, listingId: 1 } })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .toArray(),
+    sellerId ? [] : db.collection("user").find({}, { projection: { name: 1, role: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+    sellerId ? [] : db.collection("contactMessages").find({}, { projection: { name: 1, topic: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(3).toArray(),
+  ]);
+
+  const base = sellerId ? "/dashboard/seller" : "/dashboard/admin";
+  const events = [
+    ...works.map((work) => ({
+      type: "work",
+      at: work.updatedAt ?? work.createdAt,
+      text:
+        work.status === "pending"
+          ? `"${work.title}" is waiting for review`
+          : work.status === "rejected"
+            ? `"${work.title}" needs changes`
+            : work.status === "sold"
+              ? `"${work.title}" was collected`
+              : `"${work.title}" is live`,
+      by: sellerId ? null : work.seller?.name ?? null,
+      href: sellerId ? `${base}/listings?status=${work.status}` : `${base}/listings?status=${work.status}`,
+    })),
+    ...applications.map((app) => ({
+      type: "application",
+      at: app.createdAt,
+      text: `${app.businessName} applied to become an artist${app.status === "pending" ? "" : ` (${app.status})`}`,
+      by: null,
+      href: `${base}/sellers`,
+    })),
+    ...orders.map((order) => ({
+      type: "order",
+      at: order.updatedAt ?? order.createdAt,
+      text: `Order for "${order.listing?.title ?? "a work"}" is ${order.status}`,
+      by: null,
+      href: sellerId ? `${base}/sales` : `${base}/orders`,
+    })),
+    ...reviews.map((review) => ({
+      type: "review",
+      at: review.createdAt,
+      text: `${review.reviewer?.name ?? "A collector"} left a ${review.rating}-star review`,
+      by: null,
+      href: sellerId ? `/artists/${String(sellerId)}` : `${base}/reviews`,
+    })),
+    ...people.map((person) => ({
+      type: "person",
+      at: person.createdAt,
+      text: `${person.name} joined as ${person.role === "seller" ? "an artist" : person.role === "admin" ? "an admin" : "an explorer"}`,
+      by: null,
+      href: `${base}/users`,
+    })),
+    ...messages.map((message) => ({ type: "message", at: message.createdAt, text: `${message.name} wrote about "${message.topic}"`, by: null, href: `${base}/messages` })),
+  ];
+  return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 12);
+}
+
+async function adminOverview(range: Range) {
+  const db = getDB();
+  const paid = { paymentStatus: { $in: ["paid", "refunded"] } };
+  const [people, works, orders, revenue, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events] =
+    await Promise.all([
+      metric("user", {}, 1, range),
+      metric("listings", {}, 1, range),
+      metric("orders", paid, 1, range),
+      metric("orders", { paymentStatus: "paid" }, "$amount", range),
+      db.collection("listings").aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }]).toArray(),
+      db
+        .collection("listings")
+        .aggregate([
+          { $match: { status: { $in: ["approved", "sold"] } } },
+          { $group: { _id: "$categoryId", n: { $sum: 1 }, views: { $sum: "$views" } } },
+          { $lookup: { from: "categories", localField: "_id", foreignField: "_id", as: "category" } },
+          { $unwind: "$category" },
+          { $project: { _id: 0, name: "$category.name", slug: "$category.slug", n: 1, views: 1 } },
+          { $sort: { n: -1 } },
+          { $limit: 8 },
+        ])
+        .toArray(),
+      db.collection("listings").countDocuments({ status: "pending" }),
+      db.collection("listings").findOne({ status: "pending" }, { sort: { updatedAt: 1 }, projection: { updatedAt: 1 } }),
+      db.collection("sellerApplications").countDocuments({ status: "pending" }),
+      db.collection("contactMessages").countDocuments({ status: "new" }),
+      db.collection("reports").countDocuments({ status: "open" }),
+      db.collection("orders").countDocuments({ status: "confirmed", updatedAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+      activity(),
+    ]);
+  const { keys, unit } = bucketKeys(range);
+  return {
+    range,
+    unit,
+    kpis: {
+      people: { ...people, series: fill(people.series, keys) },
+      works: { ...works, series: fill(works.series, keys) },
+      orders: { ...orders, series: fill(orders.series, keys) },
+      revenue: { ...revenue, series: fill(revenue.series, keys) },
+    },
+    attention: {
+      pendingWorks,
+      oldestPendingSince: oldestPending?.updatedAt ?? null,
+      pendingApplications,
+      newMessages,
+      openReports,
+      lateShipments,
+    },
+    listingStatus,
+    topCategories,
+    activity: events,
+  };
+}
+
+async function sellerOverview(sellerId: ObjectId, range: Range) {
+  const db = getDB();
+  const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events] = await Promise.all([
+    metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range),
+    metric("orders", { sellerId, paymentStatus: "paid" }, { $multiply: ["$amount", 0.88] }, range),
+    metric("listings", { sellerId }, 1, range),
     db
       .collection("listings")
       .aggregate([{ $match: { sellerId } }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }])
       .toArray(),
     db
-      .collection("orders")
+      .collection("listings")
       .aggregate([
         { $match: { sellerId } },
-        {
-          $group: {
-            _id: null,
-            orders: { $sum: 1 },
-            revenue: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, "$amount", 0] } },
-            toShip: { $sum: { $cond: [{ $eq: ["$status", "confirmed"] }, 1, 0] } },
-          },
-        },
-        { $project: { _id: 0, orders: 1, revenue: 1, toShip: 1, earnings: { $round: [{ $multiply: ["$revenue", 0.88] }, 0] } } },
-      ])
-      .toArray(),
-    db
-      .collection("orders")
-      .aggregate([
-        { $match: { sellerId, paymentStatus: "paid", createdAt: { $gte: since } } },
-        { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, revenue: { $sum: "$amount" }, orders: { $sum: 1 } } },
-        { $sort: { _id: 1 } },
-        { $project: { _id: 0, month: "$_id", revenue: 1, orders: 1 } },
+        { $group: { _id: null, views: { $sum: "$views" }, sold: { $sum: { $cond: [{ $eq: ["$status", "sold"] }, 1, 0] } }, value: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, "$price", 0] } } } },
       ])
       .toArray(),
     db
       .collection("listings")
-      .aggregate([{ $match: { sellerId } }, { $group: { _id: null, views: { $sum: "$views" } } }])
+      .find({ sellerId, status: { $in: ["approved", "sold"] } }, { projection: { title: 1, views: 1, price: 1, status: 1, images: { $slice: 1 } } })
+      .sort({ views: -1 })
+      .limit(5)
       .toArray(),
+    db
+      .collection("reviews")
+      .aggregate([
+        { $match: { sellerId, isHidden: { $ne: true } } },
+        { $group: { _id: "$rating", n: { $sum: 1 } } },
+        { $project: { _id: 0, rating: "$_id", n: 1 } },
+        { $sort: { rating: -1 } },
+      ])
+      .toArray(),
+    db.collection("user").findOne({ _id: sellerId }),
+    db.collection("orders").countDocuments({ sellerId, status: "confirmed" }),
+    db.collection("listings").countDocuments({ sellerId, status: "rejected" }),
+    activity(sellerId),
   ]);
+  const { keys, unit } = bucketKeys(range);
+  const live = listingStatus.find((row) => row.status === "approved")?.n ?? 0;
+  const checklist = [
+    { key: "image", label: "Add a profile photo", done: Boolean(user?.image), href: "/dashboard/seller/profile" },
+    { key: "cover", label: "Add a studio cover image", done: Boolean(user?.coverImage), href: "/dashboard/seller/profile" },
+    { key: "bio", label: "Write a short artist statement", done: Boolean(user?.bio || user?.businessDescription), href: "/dashboard/seller/profile" },
+    { key: "city", label: "Say which city you work in", done: Boolean(user?.city), href: "/dashboard/seller/profile" },
+    { key: "phone", label: "Add a phone number for couriers", done: Boolean(user?.phone), href: "/dashboard/seller/profile" },
+    { key: "works", label: "Have at least 3 live works", done: live >= 3, href: "/dashboard/seller/listings/create" },
+  ];
+  const reviewCount = ratings.reduce((sum, row) => sum + row.n, 0);
   return {
+    range,
+    unit,
+    kpis: {
+      orders: { ...orders, series: fill(orders.series, keys) },
+      earnings: { ...earnings, series: fill(earnings.series, keys) },
+      works: { ...works, series: fill(works.series, keys) },
+    },
+    totals: { views: totals[0]?.views ?? 0, sold: totals[0]?.sold ?? 0, liveValue: totals[0]?.value ?? 0, live },
+    attention: { toShip, rejected, pending: listingStatus.find((row) => row.status === "pending")?.n ?? 0 },
     listingStatus,
-    sales: sales[0] ?? { orders: 0, revenue: 0, toShip: 0, earnings: 0 },
-    monthly,
-    views: views[0]?.views ?? 0,
-    since,
+    topWorks,
+    ratings: {
+      count: reviewCount,
+      average: reviewCount ? ratings.reduce((sum, row) => sum + row.rating * row.n, 0) / reviewCount : null,
+      breakdown: [5, 4, 3, 2, 1].map((rating) => ({ rating, n: ratings.find((row) => row.rating === rating)?.n ?? 0 })),
+    },
+    checklist,
+    activity: events,
   };
 }
 
-export const analyticsModel = { adminOverview, sellerOverview };
+async function badges(role: string, userId: ObjectId) {
+  const db = getDB();
+  if (role === "admin") {
+    const [works, applications, messages, reports, orders] = await Promise.all([
+      db.collection("listings").countDocuments({ status: "pending" }),
+      db.collection("sellerApplications").countDocuments({ status: "pending" }),
+      db.collection("contactMessages").countDocuments({ status: "new" }),
+      db.collection("reports").countDocuments({ status: "open" }),
+      db.collection("orders").countDocuments({ status: "confirmed", updatedAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+    ]);
+    return { "/dashboard/admin/listings": works, "/dashboard/admin/sellers": applications, "/dashboard/admin/messages": messages, "/dashboard/admin/reports": reports, "/dashboard/admin/orders": orders };
+  }
+  if (role === "seller") {
+    const [rejected, toShip] = await Promise.all([
+      db.collection("listings").countDocuments({ sellerId: userId, status: "rejected" }),
+      db.collection("orders").countDocuments({ sellerId: userId, status: "confirmed" }),
+    ]);
+    return { "/dashboard/seller/listings": rejected, "/dashboard/seller/sales": toShip };
+  }
+  const toConfirm = await db.collection("orders").countDocuments({ buyerId: userId, status: "shipped" });
+  return { "/dashboard/user/orders": toConfirm };
+}
+
+export const analyticsModel = { adminOverview, sellerOverview, badges };

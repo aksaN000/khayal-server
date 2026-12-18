@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 
 export type ContactMessage = {
@@ -20,4 +21,8 @@ function list(limit: number) {
   return messages().find().sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
-export const contactModel = { create, list };
+function markRead(id: ObjectId) {
+  return messages().updateOne({ _id: id }, { $set: { status: "read" } });
+}
+
+export const contactModel = { create, list, markRead };

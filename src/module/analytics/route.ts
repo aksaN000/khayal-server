@@ -8,5 +8,6 @@ const router = Router();
 
 router.get("/admin", verifyToken, verifyAdmin, analyticsController.getAdminOverview);
 router.get("/seller", verifyToken, verifySeller, analyticsController.getSellerOverview);
+router.get("/badges", verifyToken, analyticsController.getBadges);
 
 export const analyticsRoutes = router;

@@ -1,4 +1,6 @@
 import type { Request, Response } from "express";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { contactModel } from "./model.js";
@@ -14,4 +16,11 @@ async function getMessages(_req: Request, res: Response) {
   sendResponse(res, { message: "Messages retrieved", data });
 }
 
-export const contactController = { sendMessage, getMessages };
+async function markRead(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid message id");
+  await contactModel.markRead(id);
+  sendResponse(res, { message: "Marked as read" });
+}
+
+export const contactController = { sendMessage, getMessages, markRead };

@@ -9,5 +9,6 @@ const router = Router();
 
 router.post("/", validateRequest(contactSchema), contactController.sendMessage);
 router.get("/", verifyToken, verifyAdmin, contactController.getMessages);
+router.patch("/:id/read", verifyToken, verifyAdmin, contactController.markRead);
 
 export const contactRoutes = router;
