@@ -6,6 +6,7 @@ import { closeDB, connectDB } from "../config/db.js";
 import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
+import { seedOrders } from "./orders.js";
 import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
 
 type CatalogWork = {
@@ -135,6 +136,9 @@ async function seed() {
 
   const keep: ObjectId[] = [];
   let pending = 0;
+  const realSold = new Set(
+    (await db.collection("orders").distinct("listingId", { seed: { $ne: true }, status: { $in: ["confirmed", "shipped", "delivered"] } })).map(String),
+  );
   for (const work of catalog) {
     const owner = [...studioDocs.values()].find(({ studio }) => studio.categories.includes(work.category)) ?? [...studioDocs.values()][0];
     const category = SEED_CATEGORIES.find((item) => item.slug === work.category)!;
@@ -162,7 +166,7 @@ async function seed() {
           location: owner.studio.city,
           sellerId: owner.id,
           seller: { id: owner.id, name: owner.studio.businessName, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
-          status: isPending ? "pending" : "approved",
+          status: realSold.has(String(id)) ? "sold" : isPending ? "pending" : "approved",
           isFeatured: !isPending && pick(work.key, "featured", 12) === 0,
           kind: "print",
           medium: "Archival giclée print on cotton rag paper",
@@ -175,11 +179,10 @@ async function seed() {
           original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
           deliveryFee: framed ? 180 : 120,
           rejectionReason: null,
-          hold: null,
           seed: true,
           updatedAt: createdAt,
         },
-        $setOnInsert: { views: 20 + pick(work.key, "views", 600), createdAt },
+        $setOnInsert: { views: 20 + pick(work.key, "views", 600), hold: null, createdAt },
       },
       { upsert: true },
     );
@@ -196,6 +199,9 @@ async function seed() {
     await users.updateOne({ _id: demoExplorer._id }, { $set: { wishlist: [] } });
     await users.updateOne({ _id: demoExplorer._id }, { $addToSet: { wishlist: { $each: picks.map((pick) => pick._id) } } });
   }
+
+  const orderCount = await seedOrders(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);
+  console.log(`Seeded ${orderCount} sample orders with payments and reviews.`);
 
   const proofs = catalog.filter((work) => work.category === "drawing-and-sketch").map((work) => work.thumb);
   const inbox = await seedInbox(db, proofs, now);
