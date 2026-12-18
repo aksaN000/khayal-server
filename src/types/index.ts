@@ -146,3 +146,100 @@ export type SellerApplicationDoc = {
   seed?: boolean;
   createdAt: Date;
 };
+
+export const PAYMENT_METHODS = ["stripe", "sslcommerz"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export type ShippingAddress = { name: string; phone: string; address: string; city: string };
+
+export type OrderEvent = { status: string; at: Date; note: string; by: "buyer" | "artist" | "admin" | "system" };
+
+export type OrderProblem = {
+  reason: string;
+  photos: string[];
+  reportedAt: Date;
+  artistReply: string | null;
+  repliedAt: Date | null;
+  decision: { outcome: "full" | "partial" | "none"; amount: number; note: string; decidedAt: Date } | null;
+};
+
+export type OrderDoc = {
+  _id: ObjectId;
+  buyerId: ObjectId;
+  sellerId: ObjectId;
+  listingId: ObjectId;
+  buyer: { name: string; email: string };
+  seller: { name: string; businessName: string | null };
+  listing: { title: string; image: string; kind: ListingKind; edition: string | null; artist: string | null };
+  price: number;
+  deliveryFee: number;
+  amount: number;
+  fee: number;
+  sellerEarning: number;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  method: PaymentMethod;
+  shippingAddress: ShippingAddress;
+  holdUntil: Date | null;
+  gatewaySessionId: string | null;
+  checkoutUrl: string | null;
+  courier: string | null;
+  trackingNote: string | null;
+  refundedAmount: number;
+  problem: OrderProblem | null;
+  reviewed: boolean;
+  timeline: OrderEvent[];
+  paidAt: Date | null;
+  shippedAt: Date | null;
+  deliveredAt: Date | null;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type RefundRecord = { reference: string; amount: number; reason: string; at: Date };
+
+export type PaymentDoc = {
+  _id: ObjectId;
+  orderId: ObjectId;
+  buyerId: ObjectId;
+  sellerId: ObjectId;
+  transactionId: string;
+  gatewayRef: string | null;
+  amount: number;
+  currency: string;
+  method: PaymentMethod;
+  status: "pending" | "paid" | "failed" | "refunded";
+  refunded: number;
+  refunds: RefundRecord[];
+  gatewayResponse: Record<string, unknown> | null;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type ReviewDoc = {
+  _id: ObjectId;
+  orderId: ObjectId;
+  reviewerId: ObjectId;
+  reviewer: { name: string; image: string | null };
+  sellerId: ObjectId;
+  listingId: ObjectId;
+  listing: { title: string; image: string };
+  rating: number;
+  comment: string;
+  isHidden: boolean;
+  hiddenReason: string | null;
+  seed?: boolean;
+  createdAt: Date;
+};
+
+export type NotificationDoc = {
+  _id: ObjectId;
+  userId: ObjectId;
+  type: string;
+  message: string;
+  link: string;
+  read: boolean;
+  createdAt: Date;
+};
