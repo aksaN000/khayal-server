@@ -4,6 +4,7 @@ import { clientOrigins } from "./config/env.js";
 import { databaseMiddleware } from "./middleware/databaseMiddleware.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { analyticsRoutes } from "./module/analytics/route.js";
 import { artistRoutes } from "./module/artist/route.js";
 import { categoryRoutes } from "./module/category/route.js";
 import { contactRoutes } from "./module/contact/route.js";
@@ -25,6 +26,7 @@ app.get("/", (_req, res) => {
 });
 
 app.use(databaseMiddleware);
+app.use("/analytics", analyticsRoutes);
 app.use("/artists", artistRoutes);
 app.use("/categories", categoryRoutes);
 app.use("/contact", contactRoutes);
