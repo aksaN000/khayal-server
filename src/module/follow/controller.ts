@@ -7,6 +7,7 @@ import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { notificationModel } from "../notification/model.js";
 import { followModel } from "./model.js";
+import { suggestFor } from "./service.js";
 
 async function target(req: Request) {
   const id = toObjectId(req.params.userId);
@@ -41,9 +42,8 @@ async function mine(req: Request, res: Response) {
 }
 
 async function suggestions(req: Request, res: Response) {
-  const me = toObjectId(req.user?.id);
-  const exclude = me ? [...(await followModel.followingIds(me)), ...(await blockSet(me))] : [];
-  sendResponse(res, { message: "Artists you may like", data: await followModel.suggestions(me, exclude, 5) });
+  const limit = Math.min(12, Math.max(1, Number(req.query.limit) || 5));
+  sendResponse(res, { message: "Artists you may like", data: await suggestFor(toObjectId(req.user?.id), limit) });
 }
 
 function listOf(kind: "followers" | "following") {

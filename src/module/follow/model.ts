@@ -2,6 +2,7 @@ import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { FollowDoc, UserDoc } from "../../types/index.js";
 import { CARD_FIELDS } from "../../utils/artist.js";
+import { VECTOR_INDEX } from "../rubai/model.js";
 
 const follows = () => getDB().collection<FollowDoc>("follows");
 const users = () => getDB().collection<UserDoc>("user");
@@ -88,4 +89,86 @@ async function suggestions(userId: ObjectId | null, exclude: ObjectId[], limit: 
     .toArray();
 }
 
-export const followModel = { removeBetween, removeAllFor, connections, findUser, follow, unfollow, followingIds, followerIds, listPeople, suggestions };
+async function tasteSignals(viewer: ObjectId) {
+  const db = getDB();
+  const [me, appreciated, orders, comments] = await Promise.all([
+    users().findOne({ _id: viewer }, { projection: { wishlist: 1 } }),
+    db.collection("appreciations").find({ userId: viewer }, { projection: { targetType: 1, targetId: 1 } }).sort({ createdAt: -1 }).limit(200).toArray(),
+    db.collection("orders").find({ buyerId: viewer, status: { $nin: ["cancelled", "expired"] } }, { projection: { listingId: 1 } }).limit(100).toArray(),
+    db.collection("comments").find({ authorId: viewer }, { projection: { targetType: 1, targetId: 1 } }).sort({ createdAt: -1 }).limit(200).toArray(),
+  ]);
+  const postIds = [...appreciated, ...comments].filter((row) => row.targetType === "post").map((row) => row.targetId as ObjectId);
+  const posts = postIds.length
+    ? await db.collection("posts").find({ _id: { $in: postIds } }, { projection: { authorId: 1, linkedListingId: 1 } }).toArray()
+    : [];
+  const listingTouches = [...appreciated, ...comments].filter((row) => row.targetType === "listing").map((row) => row.targetId as ObjectId);
+  const touchedListings = listingTouches.length ? await db.collection("listings").find({ _id: { $in: listingTouches } }, { projection: { sellerId: 1 } }).toArray() : [];
+  return {
+    works: [
+      ...orders.map((row) => ({ id: row.listingId as ObjectId, weight: 3 })),
+      ...(me?.wishlist ?? []).map((id) => ({ id, weight: 2 })),
+      ...appreciated.filter((row) => row.targetType === "listing").map((row) => ({ id: row.targetId as ObjectId, weight: 1 })),
+      ...posts.filter((post) => post.linkedListingId).map((post) => ({ id: post.linkedListingId as ObjectId, weight: 1 })),
+    ],
+    touchedPeople: [...posts.map((post) => post.authorId as ObjectId), ...touchedListings.map((row) => row.sellerId as ObjectId)],
+  };
+}
+
+function embeddingsFor(ids: ObjectId[]) {
+  return getDB()
+    .collection("listings")
+    .find({ _id: { $in: ids }, embedding: { $exists: true } }, { projection: { embedding: 1, "category.name": 1, sellerId: 1 } })
+    .toArray();
+}
+
+async function similarSellers(vector: number[], limit: number) {
+  try {
+    return await getDB()
+      .collection("listings")
+      .aggregate<{ _id: ObjectId; score: number; works: number; categories: string[] }>([
+        { $vectorSearch: { index: VECTOR_INDEX, path: "embedding", queryVector: vector, numCandidates: 300, limit, filter: { status: "approved" } } },
+        { $project: { sellerId: 1, category: "$category.name", score: { $meta: "vectorSearchScore" } } },
+        { $group: { _id: "$sellerId", score: { $sum: "$score" }, works: { $sum: 1 }, categories: { $addToSet: "$category" } } },
+      ])
+      .toArray();
+  } catch (error) {
+    console.warn("Taste search unavailable:", (error as Error).message.slice(0, 120));
+    return [];
+  }
+}
+
+function followedByFollows(following: ObjectId[]) {
+  if (following.length === 0) return Promise.resolve([] as { _id: ObjectId; n: number; via: ObjectId[] }[]);
+  return follows()
+    .aggregate<{ _id: ObjectId; n: number; via: ObjectId[] }>([
+      { $match: { followerId: { $in: following } } },
+      { $group: { _id: "$followingId", n: { $sum: 1 }, via: { $push: "$followerId" } } },
+      { $sort: { n: -1 } },
+      { $limit: 60 },
+    ])
+    .toArray();
+}
+
+function candidateCards(ids: ObjectId[]) {
+  return users()
+    .find({ _id: { $in: ids }, isBanned: { $ne: true }, hidden: { $ne: true }, role: { $ne: "admin" } }, { projection: { ...CARD_FIELDS, followerCount: 1 } })
+    .toArray();
+}
+
+async function approvedWorksBySeller(ids: ObjectId[]) {
+  const rows = await getDB()
+    .collection("listings")
+    .aggregate<{ _id: ObjectId; n: number }>([{ $match: { sellerId: { $in: ids }, status: "approved" } }, { $group: { _id: "$sellerId", n: { $sum: 1 } } }])
+    .toArray();
+  return new Map(rows.map((row) => [String(row._id), row.n]));
+}
+
+function preferences(id: ObjectId) {
+  return users().findOne({ _id: id }, { projection: { personalize: 1 } });
+}
+
+function namesOf(ids: ObjectId[]) {
+  return users().find({ _id: { $in: ids } }, { projection: { name: 1, businessName: 1, role: 1, sellerStatus: 1 } }).toArray();
+}
+
+export const followModel = { approvedWorksBySeller, preferences, tasteSignals, embeddingsFor, similarSellers, followedByFollows, candidateCards, namesOf, removeBetween, removeAllFor, connections, findUser, follow, unfollow, followingIds, followerIds, listPeople, suggestions };

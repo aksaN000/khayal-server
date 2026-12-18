@@ -57,6 +57,7 @@ export const settingsSchema = z
     followingPublic: z.boolean().optional(),
     commentsFrom: z.enum(COMMENTS_FROM, { error: "Choose who can comment" }).optional(),
     showCity: z.boolean().optional(),
+    personalize: z.boolean().optional(),
     notify: z.partialRecord(z.enum(NOTIFY_PREFS), z.boolean()).optional(),
   })
   .strict()

@@ -52,6 +52,7 @@ export type UserDoc = {
   hidden?: boolean;
   commentsFrom?: CommentsFrom;
   showCity?: boolean;
+  personalize?: boolean;
   notify?: Partial<Record<NotifyPref, boolean>>;
   blocked?: ObjectId[];
   phone?: string | null;
