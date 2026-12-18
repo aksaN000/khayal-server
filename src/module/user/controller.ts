@@ -8,6 +8,7 @@ import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { userModel } from "./model.js";
 import { blockSet, visibleCity } from "../../utils/privacy.js";
+import { messageModel } from "../message/model.js";
 import { followModel } from "../follow/model.js";
 import { directoryQuery, userListQuery } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
@@ -117,7 +118,7 @@ async function erase(req: Request, res: Response) {
   if (user.role === "admin") throw new AppError(403, "Admin accounts cannot be closed here");
   if (hasShop(user)) throw new AppError(409, "Your shop is still open. Write to us from the Contact page and we will help you close it and look after your works and orders.");
   if (await userModel.openOrderCount(id)) throw new AppError(409, "You have orders in progress. Once they are delivered or cancelled you can close your account.");
-  await followModel.removeAllFor(id);
+  await Promise.all([followModel.removeAllFor(id), messageModel.removeAllFor(id)]);
   const data = await userModel.eraseData(id);
   sendResponse(res, { message: "Your data was removed", data });
 }

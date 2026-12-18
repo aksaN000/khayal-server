@@ -90,7 +90,7 @@ async function activity(id: ObjectId) {
 async function exportFor(id: ObjectId) {
   const db = getDB();
   const hide = { projection: { embedding: 0 } };
-  const [profile, posts, comments, following, followers, orders, reviews, applications, notifications] = await Promise.all([
+  const [profile, posts, comments, following, followers, orders, reviews, applications, notifications, messagesSent] = await Promise.all([
     users().findOne({ _id: id }, { projection: { seed: 0 } }),
     db.collection("posts").find({ authorId: id }).toArray(),
     db.collection("comments").find({ authorId: id }).toArray(),
@@ -100,9 +100,10 @@ async function exportFor(id: ObjectId) {
     db.collection("reviews").find({ reviewerId: id }).toArray(),
     db.collection("sellerApplications").find({ userId: id }, { projection: { nidOrDocument: 0 } }).toArray(),
     db.collection("notifications").find({ userId: id }).sort({ createdAt: -1 }).limit(200).toArray(),
+    db.collection("messages").find({ senderId: id }, { projection: { clientId: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray(),
   ]);
   const works = await db.collection("listings").find({ sellerId: id }, hide).toArray();
-  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, orders, reviews, applications, notifications };
+  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, orders, reviews, applications, notifications, messagesSent };
 }
 
 async function openOrderCount(id: ObjectId) {

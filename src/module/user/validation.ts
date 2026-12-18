@@ -56,6 +56,7 @@ export const settingsSchema = z
     followersPublic: z.boolean().optional(),
     followingPublic: z.boolean().optional(),
     commentsFrom: z.enum(COMMENTS_FROM, { error: "Choose who can comment" }).optional(),
+    messagesFrom: z.enum(COMMENTS_FROM, { error: "Choose who can message you" }).optional(),
     showCity: z.boolean().optional(),
     personalize: z.boolean().optional(),
     notify: z.partialRecord(z.enum(NOTIFY_PREFS), z.boolean()).optional(),
