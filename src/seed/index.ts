@@ -62,7 +62,7 @@ function describe(work: CatalogWork, framed: boolean, edition: string, size: { w
     ? "Framed in natural wood with a museum mat and glazing, ready to hang."
     : "Unframed, shipped flat between boards so you can frame it your way.";
   return [
-    `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}, ${lowerFirst(work.date)}, by ${maker}${work.origin ? ` (${work.origin})` : ""}.`,
+    `${work.medium.charAt(0).toUpperCase()}${work.medium.slice(1)}, ${lowerFirst(work.date)}, by ${maker}${work.origin ? `, ${work.origin.split(" (")[0]}` : ""}.`,
     `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, numbered ${edition} in an edition of 25.`,
     finish,
     `The original is held by the ${work.holder}, which has released the image into the public domain.`,
