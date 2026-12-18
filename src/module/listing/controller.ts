@@ -46,6 +46,8 @@ async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
     filter.categoryId = category._id;
   }
   if (query.kind) filter.kind = query.kind;
+  if (query.seller) filter.sellerId = toObjectId(query.seller)!;
+  if (query.exclude) filter._id = { $ne: toObjectId(query.exclude)! };
   if (query.condition) filter.condition = query.condition;
   if (query.location) filter.location = new RegExp(escapeRegex(query.location), "i");
   if (query.medium) filter.medium = new RegExp(escapeRegex(query.medium), "i");

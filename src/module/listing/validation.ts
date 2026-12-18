@@ -82,6 +82,8 @@ export const SORTS = ["newest", "price-asc", "price-desc", "popular"] as const;
 export const listQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   category: z.string().trim().max(60).optional(),
+  seller: z.string().regex(/^[a-f\d]{24}$/i, "Invalid studio").optional(),
+  exclude: z.string().regex(/^[a-f\d]{24}$/i, "Invalid listing").optional(),
   kind: z.enum(LISTING_KINDS).optional(),
   condition: z.enum(CONDITIONS).optional(),
   location: z.string().trim().max(60).optional(),
