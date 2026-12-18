@@ -1,4 +1,5 @@
 import { getDB } from "../../config/db.js";
+import { DEMO_EMAILS } from "../../utils/demo.js";
 
 const CLOCK = "sample-clock";
 
@@ -70,4 +71,36 @@ async function shiftSampleDates(now: Date) {
   return Math.round(delta / (60 * 60 * 1000));
 }
 
-export const maintenanceModel = { shiftSampleDates };
+async function resetDemoConversations() {
+  const db = getDB();
+  const demoIds = await db.collection("user").distinct("_id", { email: { $in: [...DEMO_EMAILS] } });
+  if (demoIds.length === 0) return 0;
+  const conversations = db.collection("conversations");
+  const messages = db.collection("messages");
+  let reset = 0;
+  for (const conversation of await conversations.find({ "participants.userId": { $in: demoIds } }).toArray()) {
+    if (!conversation.seed) {
+      await Promise.all([messages.deleteMany({ conversationId: conversation._id }), conversations.deleteOne({ _id: conversation._id })]);
+      reset++;
+      continue;
+    }
+    await messages.deleteMany({ conversationId: conversation._id, seed: { $ne: true } });
+    const last = await messages.find({ conversationId: conversation._id }).sort({ seq: -1 }).limit(1).next();
+    if (!last) continue;
+    await conversations.updateOne(
+      { _id: conversation._id },
+      {
+        $set: {
+          lastSeq: last.seq,
+          lastMessage: { text: last.text, senderId: last.senderId, at: last.createdAt },
+          lastMessageAt: last.createdAt,
+          participants: conversation.seedParticipants ?? conversation.participants,
+        },
+      },
+    );
+    reset++;
+  }
+  return reset;
+}
+
+export const maintenanceModel = { shiftSampleDates, resetDemoConversations };

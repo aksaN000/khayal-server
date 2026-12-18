@@ -27,7 +27,8 @@ async function daily(req: Request, res: Response) {
   const shiftedHours = await maintenanceModel.shiftSampleDates(new Date());
   const protection = await runProtection(true);
   const embedded = await embedMissing(5);
-  sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded } });
+  const demoConversations = await maintenanceModel.resetDemoConversations();
+  sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded, demoConversations } });
 }
 
 export const maintenanceController = { daily };

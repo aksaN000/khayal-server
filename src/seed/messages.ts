@@ -59,7 +59,7 @@ const THREADS: SampleThread[] = [
 
 export async function seedMessages(db: Db, now: number) {
   const users = db.collection<UserDoc>("user");
-  const conversations = db.collection<ConversationDoc & { seed?: boolean }>("conversations");
+  const conversations = db.collection<ConversationDoc & { seed?: boolean; seedParticipants?: ConversationDoc["participants"] }>("conversations");
   const messages = db.collection<MessageDoc & { seed?: boolean }>("messages");
   await messages.deleteMany({ seed: true });
   await conversations.deleteMany({ seed: true });
@@ -96,13 +96,15 @@ export async function seedMessages(db: Db, now: number) {
     const lastSeq = docs.length;
     const readUpTo = (who: 0 | 1) => (thread.readBy[who] ? lastSeq : Math.max(...docs.filter((doc) => doc.senderId.equals(ids[who])).map((doc) => doc.seq), 0));
     await messages.insertMany(docs);
+    const participants = [
+      { userId: ids[0], lastReadSeq: readUpTo(0) },
+      { userId: ids[1], lastReadSeq: readUpTo(1) },
+    ];
     await conversations.insertOne({
       _id: conversationId,
       key,
-      participants: [
-        { userId: ids[0], lastReadSeq: readUpTo(0) },
-        { userId: ids[1], lastReadSeq: readUpTo(1) },
-      ],
+      participants,
+      seedParticipants: participants,
       lastSeq,
       lastMessage: { text: last.text, senderId: last.senderId, at: last.createdAt },
       lastMessageAt: last.createdAt,

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { check, db, mongo, summary } from "./helpers.mjs";
+import { call, check, db, mongo, summary, token } from "./helpers.mjs";
 
 const env = Object.fromEntries(fs.readFileSync(new URL("../.env", import.meta.url), "utf8").split(/\r?\n/).filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 const run = (auth) => fetch("http://localhost:5000/maintenance/daily", { headers: auth ? { Authorization: `Bearer ${auth}` } : {} }).then(async (r) => ({ status: r.status, body: await r.json() }));
@@ -24,6 +24,25 @@ try {
   await db.collection("posts").deleteOne({ _id: real.insertedId });
   const again = await run(env.CRON_SECRET);
   check("running twice in a row shifts nothing", again.body.data.shiftedHours === 0);
+
+  // visitors share the demo accounts, so their conversations go back to the sample each day
+  const demo = await token("demo.user@khayal.art", "Viewer123");
+  const demoUser = await db.collection("user").findOne({ email: "demo.user@khayal.art" });
+  const nadia = await db.collection("user").findOne({ email: "nadia.artist@sample.khayal.art" });
+  const tanvir = await db.collection("user").findOne({ email: "tanvir.artist@sample.khayal.art" });
+  const sample = await db.collection("conversations").findOne({ seed: true, "participants.userId": { $all: [demoUser._id, nadia._id] } });
+  check("sample conversation starts with 1 unread for the demo explorer", (await call("GET", "/messages/unread", demo)).body.data.count >= 1);
+  await call("GET", `/messages/${sample._id}`, demo);
+  await call("POST", `/messages/${sample._id}`, demo, { text: "A visitor was here", clientId: `visit${Date.now()}` });
+  const started = await call("POST", `/messages/with/${tanvir._id}`, demo, { text: "Hello from a visitor", clientId: `visit2${Date.now()}` });
+  check("visitors can write to sample artists", started.status === 201);
+  const daily = await run(env.CRON_SECRET);
+  check("daily run resets demo conversations", daily.body.data.demoConversations >= 2, JSON.stringify(daily.body.data));
+  check("visitor message removed", (await db.collection("messages").countDocuments({ conversationId: sample._id, seed: { $ne: true } })) === 0);
+  check("visitor-started conversation removed", !(await db.collection("conversations").findOne({ "participants.userId": { $all: [demoUser._id, tanvir._id] } })));
+  const restored = await db.collection("conversations").findOne({ _id: sample._id });
+  check("sample conversation back to its last sample message", restored.lastSeq === 4 && /no hurry/.test(restored.lastMessage.text));
+  check("demo explorer has the sample unread again", (await call("GET", "/messages/unread", demo)).body.data.count >= 1);
 } finally {
   await mongo.close();
   spawnSync("npm", ["run", "seed"], { cwd: new URL("..", import.meta.url), shell: true, stdio: "ignore" });
