@@ -1,0 +1,44 @@
+import type { Request, Response } from "express";
+import { AppError } from "../../utils/AppError.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { rateLimit } from "../../utils/rateLimit.js";
+import { sendResponse } from "../../utils/sendResponse.js";
+import { notificationModel } from "../notification/model.js";
+import { followModel } from "./model.js";
+
+async function target(req: Request) {
+  const id = toObjectId(req.params.userId);
+  if (!id) throw new AppError(400, "Invalid user id");
+  if (id.equals(req.user!.id)) throw new AppError(400, "You cannot follow yourself");
+  const user = await followModel.findUser(id);
+  if (!user || user.isBanned) throw new AppError(404, "This person could not be found");
+  return { id, user };
+}
+
+async function follow(req: Request, res: Response) {
+  rateLimit(`follow:${req.user!.id}`, 60, 10 * 60 * 1000, "You are following many people quickly. Please slow down a little.");
+  const { id } = await target(req);
+  const me = toObjectId(req.user!.id)!;
+  const created = await followModel.follow(me, id);
+  if (created) await notificationModel.notify(id, "follow_new", `${req.user!.name} started following you.`, `/people/${req.user!.id}`);
+  sendResponse(res, { message: "Following", data: { following: true } });
+}
+
+async function unfollow(req: Request, res: Response) {
+  const { id } = await target(req);
+  await followModel.unfollow(toObjectId(req.user!.id)!, id);
+  sendResponse(res, { message: "Unfollowed", data: { following: false } });
+}
+
+async function mine(req: Request, res: Response) {
+  const ids = await followModel.followingIds(toObjectId(req.user!.id)!);
+  sendResponse(res, { message: "People you follow", data: { ids: ids.map(String), people: await followModel.listPeople(ids) } });
+}
+
+async function suggestions(req: Request, res: Response) {
+  const me = toObjectId(req.user?.id);
+  const exclude = me ? await followModel.followingIds(me) : [];
+  sendResponse(res, { message: "Artists you may like", data: await followModel.suggestions(me, exclude, 5) });
+}
+
+export const followController = { follow, unfollow, mine, suggestions };
