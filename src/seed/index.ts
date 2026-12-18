@@ -82,32 +82,38 @@ async function seed() {
 
   const studioDocs = new Map<string, { studio: SeedStudio; id: ObjectId; image: string | null }>();
   for (const studio of SEED_STUDIOS) {
-    const id = stableId(`studio:${studio.key}`);
+    const demoOwner = studio.ownerEmail ? await users.findOne({ email: studio.ownerEmail }) : null;
+    const stableStudioId = stableId(`studio:${studio.key}`);
+    const id = demoOwner?._id ?? stableStudioId;
     const firstWork = catalog.find((work) => studio.categories.includes(work.category));
     const image = firstWork?.thumb ?? null;
-    await users.updateOne(
-      { _id: id },
-      {
-        $set: {
-          name: studio.name,
-          email: `${studio.key}.studio@sample.khayal.art`,
-          image,
-          coverImage: firstWork?.image ?? null,
-          role: "seller",
-          sellerStatus: "approved",
-          businessName: studio.businessName,
-          businessDescription: studio.bio,
-          bio: studio.bio,
-          city: studio.city,
-          isBanned: false,
-          seed: true,
-          updatedAt: new Date(now),
+    const studioFields = {
+      image: demoOwner?.image ?? image,
+      coverImage: firstWork?.image ?? null,
+      role: "seller" as const,
+      sellerStatus: "approved" as const,
+      businessName: studio.businessName,
+      businessDescription: studio.bio,
+      bio: studio.bio,
+      city: studio.city,
+      isBanned: false,
+      seed: true,
+      updatedAt: new Date(now),
+    };
+    if (demoOwner) {
+      await users.updateOne({ _id: demoOwner._id }, { $set: studioFields });
+      await users.deleteOne({ _id: stableStudioId, seed: true });
+    } else {
+      await users.updateOne(
+        { _id: id },
+        {
+          $set: { ...studioFields, name: studio.name, email: `${studio.key}.studio@sample.khayal.art` },
+          $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
         },
-        $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
-      },
-      { upsert: true },
-    );
-    studioDocs.set(studio.key, { studio, id, image });
+        { upsert: true },
+      );
+    }
+    studioDocs.set(studio.key, { studio, id, image: studioFields.image });
   }
 
   const categoryIds = new Map<string, ObjectId>();
@@ -154,7 +160,7 @@ async function seed() {
           condition: "new",
           location: owner.studio.city,
           sellerId: owner.id,
-          seller: { id: owner.id, name: owner.studio.name, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
+          seller: { id: owner.id, name: owner.studio.businessName, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
           status: isPending ? "pending" : "approved",
           isFeatured: !isPending && pick(work.key, "featured", 12) === 0,
           kind: "print",

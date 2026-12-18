@@ -1,5 +1,6 @@
 export type SeedStudio = {
   key: string;
+  ownerEmail?: string;
   name: string;
   businessName: string;
   city: string;
@@ -34,6 +35,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
   },
   {
     key: "rong",
+    ownerEmail: "demo.artist@khayal.art",
     name: "Rong Atelier",
     businessName: "Rong Atelier",
     city: "Rajshahi",
