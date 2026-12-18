@@ -1,6 +1,7 @@
 import type { Document, Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { CategoryDoc, ListingDoc } from "../../types/index.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 export const VECTOR_INDEX = "listing_vectors";
 export const EMBED_DIMS = 768;
@@ -50,7 +51,6 @@ export type SearchInput = {
   limit: number;
 };
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function baseFilter(input: SearchInput): Filter<ListingDoc> {
   const filter: Filter<ListingDoc> = { status: "approved", "seller.suspended": { $ne: true } };
@@ -58,7 +58,7 @@ function baseFilter(input: SearchInput): Filter<ListingDoc> {
   if (input.minPrice || input.maxPrice) filter.price = { ...(input.minPrice ? { $gte: input.minPrice } : {}), ...(input.maxPrice ? { $lte: input.maxPrice } : {}) };
   if (typeof input.framed === "boolean") filter.framed = input.framed;
   if (input.kind) filter.kind = input.kind;
-  if (input.location) filter.location = new RegExp(escape(input.location), "i");
+  if (input.location) filter.location = new RegExp(escapeRegex(input.location), "i");
   if (input.minWidthCm || input.maxWidthCm) filter.widthCm = { ...(input.minWidthCm ? { $gte: input.minWidthCm } : {}), ...(input.maxWidthCm ? { $lte: input.maxWidthCm } : {}) };
   if (input.maxHeightCm) filter.heightCm = { $lte: input.maxHeightCm };
   if (input.excludeId) filter._id = { $ne: input.excludeId };
@@ -88,7 +88,7 @@ async function search(input: SearchInput) {
     }
   }
   if (input.text) {
-    const words = input.text.split(/\s+/).filter((word) => word.length > 2).slice(0, 6).map((word) => new RegExp(escape(word), "i"));
+    const words = input.text.split(/\s+/).filter((word) => word.length > 2).slice(0, 6).map((word) => new RegExp(escapeRegex(word), "i"));
     if (words.length) {
       const textFilter = { ...filter, $or: words.flatMap((word) => [{ title: word }, { description: word }, { medium: word }, { "original.artist": word }, { "category.name": word }]) } as Filter<ListingDoc>;
       const rows = await listings().find(textFilter, { projection: PUBLIC }).sort({ views: -1 }).limit(input.limit).toArray();

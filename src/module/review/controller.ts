@@ -8,8 +8,8 @@ import { notificationModel } from "../notification/model.js";
 import { orderModel } from "../order/model.js";
 import { reviewModel } from "./model.js";
 import { reviewListSchema } from "./validation.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const meta = (page: number, limit: number, total: number) => ({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
 
 async function createReview(req: Request, res: Response) {
@@ -72,7 +72,7 @@ async function getAll(req: Request, res: Response) {
   if (query.visibility === "hidden") filter.isHidden = true;
   if (query.visibility === "visible") filter.isHidden = { $ne: true };
   if (query.search) {
-    const text = new RegExp(escape(query.search), "i");
+    const text = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [{ "reviewer.name": text }, { "listing.title": text }, { comment: text }];
   }
   const { items, total } = await reviewModel.findMany(filter, (query.page - 1) * query.limit, query.limit);

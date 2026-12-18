@@ -11,8 +11,8 @@ import { cancelCheckout } from "../order/service.js";
 import { paymentModel } from "./model.js";
 import { confirmPayment, confirmStripeSession, sslczReady, stripe, validateSslcz } from "./service.js";
 import { paymentListSchema } from "./validation.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function methods(_req: Request, res: Response) {
   sendResponse(res, { message: "Payment methods", data: { stripe: Boolean(env.stripeKey()), sslcommerz: sslczReady() } });
@@ -97,7 +97,7 @@ async function getAll(req: Request, res: Response) {
   if (query.search) {
     const term = query.search.replace(/^KH-/i, "");
     filter.$or = [
-      { transactionId: new RegExp(escape(query.search), "i") },
+      { transactionId: new RegExp(escapeRegex(query.search), "i") },
       ...(/^[a-f\d]{4,24}$/i.test(term) ? [{ $expr: { $regexMatch: { input: { $toString: "$orderId" }, regex: `${term}$`, options: "i" } } }] : []),
     ];
   }

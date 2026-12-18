@@ -4,15 +4,8 @@ import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { slugify } from "../../utils/slugify.js";
-import { showModel } from "./model.js";
+import { type ShowState, showModel, stateOf } from "./model.js";
 
-type ShowState = "upcoming" | "on-view" | "past";
-
-export function stateOf(show: Pick<ShowDoc, "opensAt" | "closesAt">, now = new Date()): ShowState {
-  if (show.opensAt > now) return "upcoming";
-  if (show.closesAt && show.closesAt < now) return "past";
-  return "on-view";
-}
 
 async function summary(show: ShowDoc) {
   const works = await showModel.worksFor(show.workIds.slice(0, 4));

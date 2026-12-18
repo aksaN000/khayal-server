@@ -13,6 +13,7 @@ import { rubaiModel } from "../rubai/model.js";
 import { embedListing } from "../rubai/service.js";
 import { resolveCategory } from "./service.js";
 import { type ListQuery, listQuerySchema } from "./validation.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -31,9 +32,6 @@ const CONTENT_FIELDS = [
   "original",
 ] as const;
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 const SORT_MAP: Record<ListQuery["sort"], Sort> = {
   newest: { createdAt: -1, _id: -1 },

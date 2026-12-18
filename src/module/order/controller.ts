@@ -20,6 +20,7 @@ import {
   startCheckout,
 } from "./service.js";
 import { type OrderListQuery, orderListSchema } from "./validation.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 const SORTS: Record<OrderListQuery["sort"], Sort> = {
   newest: { createdAt: -1 },
@@ -28,7 +29,6 @@ const SORTS: Record<OrderListQuery["sort"], Sort> = {
   "amount-asc": { amount: 1, createdAt: -1 },
 };
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 type Side = "buyer" | "seller" | "admin";
 
@@ -54,7 +54,7 @@ async function list(res: Response, query: OrderListQuery, base: Filter<OrderDoc>
   if (query.from || query.to) filter.createdAt = { ...(query.from ? { $gte: query.from } : {}), ...(query.to ? { $lte: query.to } : {}) };
   if (query.search) {
     const term = query.search.replace(/^KH-/i, "");
-    const text = new RegExp(escape(query.search), "i");
+    const text = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [
       { "buyer.name": text },
       { "buyer.email": text },

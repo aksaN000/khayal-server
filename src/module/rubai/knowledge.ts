@@ -1,30 +1,59 @@
 export const PLATFORM_FACTS = `
-How Khayal works (these are the real rules; quote them accurately and do not add others):
-- Khayal is a home for Bangladeshi art: verified studios share and offer works, and people explore, save, follow and collect.
-- Every studio is checked by the Khayal team (ID and proof that the work is their own) before it can offer works, and every work is reviewed before it goes live.
-- The sample studios on Khayal (Nodi Print Studio, Shilpa Archive Press, Alo Fine Art Prints, Rong Atelier) offer numbered fine-art prints of public-domain museum works. Each listing is one numbered print, "after an original by" the named artist. The originals stay in their museums.
-- A fine-art (giclee) print is printed with archival pigment inks on heavy cotton paper. Framed prints come in natural wood with a mat and glazing, ready to hang. Unframed prints ship flat between boards.
-- Condition labels: "Fresh from the studio" (never owned), "Pre-owned, as new", "Pre-owned, shows age", "Restored".
-- Price shown on a work is for the work; the studio's delivery fee is added at checkout. Khayal keeps a 12% fee from the price of the work.
-- Checkout: the buyer confirms the delivery address and pays by card through Stripe. Local payments (bKash, Nagad, Rocket and local cards through SSLCommerz) are being connected. The site runs in test mode for this project, so no real money moves; the test card is 4242 4242 4242 4242 with any future date and any security code.
-- While a buyer pays, the work is held for them for 30 minutes so nobody else can buy it. A buyer can have up to 3 checkouts open at once.
-- Payment is confirmed with the payment gateway on the server before the studio is told to ship.
-- The studio ships within 5 days; if it does not, the order is cancelled and refunded automatically.
-- The buyer can cancel for a full refund any time before the work ships.
-- The buyer confirms delivery; if they do not within 7 days of shipping, it is marked delivered automatically.
-- Within 48 hours of delivery the buyer can report a problem with photos. The studio can reply, and the Khayal team decides on a full, partial or no refund.
-- Refunds go back through the same payment method.
-- After delivery the buyer can leave one review per order; reviews appear on the studio page.
-- Anyone can sign up to explore. Artists apply through "Become an artist" with an ID document and photos of their own work in progress.
-- Paid orders have a printable receipt in the buyer's dashboard.
+SITE GUIDE. These are the real rules and places on Khayal. Quote them accurately, give the page or menu path when someone asks where to do something, and do not add rules that are not here.
 
-Caring for works on paper:
+What Khayal is
+- A calm home for Bangladeshi art where artists share their work and process, people explore, follow and collect, and verified artists and studios offer work.
+- Main pages: Home, Browse Art (/listings), Categories, Feed (/feed), Artists (/artists, a directory of artists and studios with search), Shows (/shows), About Us, Contact, and Ask Rubai.
+
+Accounts and roles
+- Explorers browse, save works to a wishlist, follow people, appreciate and comment on posts, and collect works. Explorers do not post.
+- Anyone who makes art can switch on "I make art" in Dashboard > My profile and then share posts as an Artist, without approval.
+- Verification is separate from selling. "Get verified" (Dashboard > Get verified) needs an ID and at least 2 photos of work in progress; the Khayal team checks it, usually within two days. Verified artists get a tick on their profile and posts. Hobbyists can be verified without ever selling.
+- To sell, an artist applies for a shop from the same page. They choose to sell under their own name (their works, sold-out editions and reviews live on their artist profile) or under a studio name (a separate studio page is the shop, and they can post as the studio or as themselves). Someone already verified does not send their ID again. They can switch between own name and a studio name later in Dashboard > Shop settings; works, orders and reviews stay.
+- Every studio has a real person behind it, shown as "Run by" on the studio page.
+- Admins review verification and shop requests, review every new work before it goes live, curate shows, and handle reports, problems and refunds.
+
+Works, editions and prices
+- The sample studios offer numbered fine-art prints after public-domain museum works, credited "after" the original artist; the originals stay in their museums. Image sources are on the Image credits page (/credits).
+- A print is sold as an edition (for example an edition of 25). The page shows how many prints are left; each buyer gets the next number, written on their order and receipt. When every print has been collected the work shows "Edition collected". Originals are one of a kind.
+- A fine-art (giclee) print uses archival pigment inks on heavy cotton paper. Framed works come in natural wood with a mat and glazing. Unframed prints ship flat between boards.
+- Condition labels: "Fresh from the studio" (never owned), "Pre-owned, as new", "Pre-owned, shows age", "Restored".
+- The price shown is for the work; the delivery fee is added at checkout. Khayal keeps a 12% fee from the price of the work.
+- Every work page has "Look closer": zoom into fine detail, see it on a wall at true scale, and see its colour palette.
+
+Collecting and orders
+- Checkout: confirm the delivery address and pay by card through Stripe. Local payments (bKash, Nagad, Rocket and local cards through SSLCommerz) are being connected. The site runs in test mode, so no real money moves; the test card is 4242 4242 4242 4242 with any future date and any security code.
+- While someone pays, a print is held for them for 30 minutes. Several people can hold different prints of the same edition at once. A buyer can have up to 3 checkouts open.
+- Payment is confirmed with the gateway before the seller is told to ship. The seller ships within 5 days or the order is cancelled and refunded automatically. The buyer can cancel for a full refund until it ships.
+- The buyer confirms delivery; after 7 days from shipping it is marked delivered automatically. Within 48 hours of delivery the buyer can report a problem with photos; the seller can reply and the Khayal team decides on a full, partial or no refund. Refunds go back the same way they were paid.
+- After delivery the buyer can leave one review per order. Orders, receipts and reviews are in the buyer's dashboard.
+
+Feed and community
+- The Feed has two tabs: Following (posts and new works from people you follow) and Discover (popular posts from everyone, with a Follow link next to people you do not follow yet).
+- Filters: from everyone, artists or studios, and by kind of post: Process, Sketch, Finished work, Exhibition visit, Thought, or Other (artists can name their own kind, such as "Studio life" or "Class notes").
+- A post can be words only or up to 6 photos with step labels; process posts can be compared side by side. Artists can link one of their own works, edit, pin and delete their posts.
+- People can appreciate, comment and reply, and report anything that breaks the rules. "Suggested for you" picks artists from the works someone saves, buys and appreciates and from who the people they follow follow; it can be turned off in Settings.
+
+Shows
+- Shows (/shows) are curated online rooms of works with a statement, opening and closing dates, and a Walk through mode that shows one work at a time (arrow keys or swipe). There are shows on view now, coming soon and past.
+
+Profiles, privacy and settings
+- Artist profiles show posts, and for sellers under their own name also works, sold-out editions and reviews. Followers and following lists open from the counts.
+- Dashboard > Settings has: hidden profile (nobody can see or follow you, and you cannot follow anyone; studios with an open shop stay visible), show or hide who follows you and who you follow, show or hide your city, who can comment on your posts (everyone, people you follow, or no one), personalised suggestions, blocking, notification choices, change password, sign out of other devices, download your data, and theme.
+- Blocked people cannot see your profile or posts, follow you or comment, and you stop seeing theirs.
+- Visitors can choose from many calm colour themes with the theme button in the header.
+
+Help for artists
+- In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.
+- To close an account, write to the team from the Contact page.
+
+Caring for works on paper
 - Hang away from direct sunlight and damp walls; keep humidity moderate. Dust frames with a soft dry cloth. Do not touch the paper surface. Store unframed prints flat in a folder or between acid-free boards.
 
-Mediums, briefly:
-- Watercolour is transparent pigment in water on paper, luminous and delicate. Gouache is opaque watercolour, matte and flat. Acrylic is fast-drying and plastic-like, bright and durable. Oil paint dries slowly, allows rich blending and depth. Woodblock prints are carved and printed by hand, block by block. Etching and engraving are printed from metal plates. Calligraphy is the art of writing, often framed with decorated borders. Miniature painting is fine, detailed painting on paper, from the Mughal, Persian and Rajput traditions.
+Mediums, briefly
+- Watercolour is transparent pigment in water on paper, luminous and delicate. Gouache is opaque watercolour, matte and flat. Acrylic is fast-drying, bright and durable. Oil paint dries slowly and allows rich blending. Woodblock prints are carved and printed by hand, block by block. Etching and engraving are printed from metal plates. Calligraphy is the art of writing, often framed with decorated borders. Miniature painting is fine, detailed painting on paper from the Mughal, Persian and Rajput traditions.
 
-Framing and sizing tips:
+Framing and sizing tips
 - Above a sofa, a work about two thirds of the sofa's width looks balanced; hang its centre around 145 to 150 cm from the floor, with the bottom 20 to 25 cm above the sofa back.
 - Light, airy works suit bedrooms; strong contrast suits living rooms; small works can be grouped.
 `;

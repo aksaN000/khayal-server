@@ -3,6 +3,7 @@ import { getDB } from "../../config/db.js";
 import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
 import { visibleCity } from "../../utils/privacy.js";
 import type { AppreciationDoc, AuthorSnapshot, ListingDoc, PostDoc, TargetType, UserDoc } from "../../types/index.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 const posts = () => getDB().collection<PostDoc>("posts");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -138,7 +139,7 @@ function refreshAuthor(user: UserDoc) {
 }
 
 function customKinds(q: string | undefined, limit: number) {
-  const escaped = q ? q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
+  const escaped = q ? escapeRegex(q) : null;
   return posts()
     .aggregate<{ label: string; n: number }>([
       { $match: { ...VISIBLE, kind: "other", customKind: escaped ? { $regex: escaped } : { $type: "string" } } },

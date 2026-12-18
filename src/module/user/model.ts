@@ -4,6 +4,7 @@ import { AppError } from "../../utils/AppError.js";
 import { CARD_FIELDS } from "../../utils/artist.js";
 import { identityOf } from "../post/model.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 const users = () => getDB().collection<UserDoc>("user");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -116,6 +117,24 @@ function cardsByIds(ids: ObjectId[]) {
   return users().find({ _id: { $in: ids } }, { projection: CARD_FIELDS }).toArray();
 }
 
+const ARTIST_FILTER: Filter<UserDoc> = {
+  $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { makesArt: true }, { artistVerified: true }],
+};
+const SHOP_FILTER: Filter<UserDoc> = { role: "seller", sellerStatus: "approved" };
+const STUDIO_FILTER: Filter<UserDoc> = { ...SHOP_FILTER, businessName: { $type: "string", $ne: "" } };
+
+function directoryFilter(query: { q?: string; type: "artists" | "studios" | "everyone"; verified?: boolean }, exclude: ObjectId[] = []): Filter<UserDoc> {
+  const and: Filter<UserDoc>[] = [{ isBanned: { $ne: true }, role: { $ne: "admin" }, hidden: { $ne: true }, ...(exclude.length ? { _id: { $nin: exclude } } : {}) }];
+  if (query.type === "artists") and.push(ARTIST_FILTER);
+  if (query.type === "studios") and.push(STUDIO_FILTER);
+  if (query.verified) and.push({ $or: [{ artistVerified: true }, SHOP_FILTER] });
+  if (query.q) {
+    const pattern = new RegExp(escapeRegex(query.q), "i");
+    and.push({ $or: [{ name: pattern }, { businessName: pattern }, { city: pattern }, { bio: pattern }] });
+  }
+  return { $and: and };
+}
+
 async function directory(filter: Filter<UserDoc>, sort: "followers" | "newest" | "name", skip: number, limit: number) {
   const order: Record<string, 1 | -1> = sort === "name" ? { name: 1, _id: 1 } : sort === "newest" ? { createdAt: -1, _id: -1 } : { followerCount: -1, createdAt: -1, _id: -1 };
   const [result] = await users()
@@ -143,4 +162,4 @@ function isFollowing(followerId: ObjectId, followingId: ObjectId) {
   return getDB().collection("follows").countDocuments({ followerId, followingId }, { limit: 1 }).then(Boolean);
 }
 
-export const userModel = { exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };
+export const userModel = { directoryFilter, exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };

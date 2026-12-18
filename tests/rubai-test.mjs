@@ -16,6 +16,14 @@ try {
   await db.collection("user").updateOne({ email: E.seller }, { $set: { sellerStatus: "approved", businessName: "Test Studio" } });
   const T = { seller: await token(E.seller), user: await token(E.user) };
 
+  const shows = await ask("Which online shows can I see right now on Khayal?");
+  check("knows the shows on view", shows.status === 200 && /rivers run/i.test(shows.body.data.reply), shows.body.data?.reply);
+  const people = await ask("I love watercolour. Which artists should I follow?");
+  check("finds real artists", people.status === 200 && /nadia/i.test(people.body.data.reply), people.body.data?.reply);
+  const privacy = await ask("How do I stop strangers from seeing who I follow?");
+  check("knows the privacy settings", privacy.status === 200 && /settings/i.test(privacy.body.data.reply), privacy.body.data?.reply);
+  const hobby = await ask("I paint for fun and never want to sell. Can I still get the verified tick?");
+  check("knows verification is separate from selling", hobby.status === 200 && /verif/i.test(hobby.body.data.reply) && !/must (open|have) a shop/i.test(hobby.body.data.reply), hobby.body.data?.reply);
   check("empty messages -> 400", (await call("POST", "/rubai/chat", null, { messages: [] })).status === 400);
   check("last message from model -> 400", (await call("POST", "/rubai/chat", null, { messages: [{ role: "model", text: "hi" }] })).status === 400);
   check("message over 600 chars -> 400", (await ask("a".repeat(601))).status === 400);

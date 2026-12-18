@@ -9,13 +9,11 @@ import { userModel } from "./model.js";
 import { blockSet, visibleCity } from "../../utils/privacy.js";
 import { followModel } from "../follow/model.js";
 import { directoryQuery, userListQuery } from "./validation.js";
+import { escapeRegex } from "../../utils/escapeRegex.js";
 
 const SHOP_ONLY = ["businessName", "businessDescription", "coverImage"] as const;
 const ARTIST_ONLY = ["portfolioUrl", "profileCover"] as const;
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 async function getMe(req: Request, res: Response) {
   const user = await userModel.findById(toObjectId(req.user!.id)!);
@@ -84,12 +82,6 @@ async function promoteToSeller(req: Request, res: Response) {
   sendResponse(res, { message: `${target.name} is now a verified artist`, data: user });
 }
 
-const ARTIST_FILTER: Filter<UserDoc> = {
-  $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { makesArt: true }, { artistVerified: true }],
-};
-const SHOP_FILTER: Filter<UserDoc> = { role: "seller", sellerStatus: "approved" };
-const STUDIO_FILTER: Filter<UserDoc> = { ...SHOP_FILTER, businessName: { $type: "string", $ne: "" } };
-
 async function updateSettings(req: Request, res: Response) {
   const id = toObjectId(req.user!.id)!;
   const current = await userModel.findById(id);
@@ -143,15 +135,7 @@ async function getDirectory(req: Request, res: Response) {
   const query = directoryQuery.parse(req.query);
   const viewer = toObjectId(req.user?.id);
   const blocks = await blockSet(viewer);
-  const and: Filter<UserDoc>[] = [{ isBanned: { $ne: true }, role: { $ne: "admin" }, hidden: { $ne: true }, ...(blocks.length ? { _id: { $nin: blocks } } : {}) }];
-  if (query.type === "artists") and.push(ARTIST_FILTER);
-  if (query.type === "studios") and.push(STUDIO_FILTER);
-  if (query.verified) and.push({ $or: [{ artistVerified: true }, SHOP_FILTER] });
-  if (query.q) {
-    const pattern = new RegExp(escapeRegex(query.q), "i");
-    and.push({ $or: [{ name: pattern }, { businessName: pattern }, { city: pattern }] });
-  }
-  const { items, total } = await userModel.directory({ $and: and }, query.sort, (query.page - 1) * query.limit, query.limit);
+  const { items, total } = await userModel.directory(userModel.directoryFilter(query, blocks), query.sort, (query.page - 1) * query.limit, query.limit);
   const following = new Set((viewer ? await followModel.followingIds(viewer) : []).map(String));
   sendResponse(res, {
     message: "People on Khayal",

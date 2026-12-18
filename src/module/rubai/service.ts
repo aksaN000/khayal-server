@@ -5,6 +5,9 @@ import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { PLATFORM_FACTS } from "./knowledge.js";
 import { EMBED_DIMS, rubaiModel } from "./model.js";
+import { showModel, stateOf } from "../show/model.js";
+import { userModel } from "../user/model.js";
+import { personCard } from "../../utils/artist.js";
 
 const CHAT_MODEL = () => process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
 const EMBED_MODEL = "gemini-embedding-2";
@@ -105,6 +108,22 @@ const TOOLS: FunctionDeclaration[] = [
     },
   },
   {
+    name: "get_shows",
+    description: "List the online shows on Khayal that are on view now or opening soon, with their dates and pages. Use it when someone asks about shows, exhibitions or what to see.",
+    parameters: { type: SchemaType.OBJECT, properties: {} },
+  },
+  {
+    name: "find_people",
+    description: "Find artists or studios on Khayal by name, city or what they make. Use it when someone wants to discover or follow artists.",
+    parameters: {
+      type: SchemaType.OBJECT,
+      properties: {
+        query: { type: SchemaType.STRING, description: "Words to match names, cities or bios, e.g. 'watercolour Sylhet'" },
+        type: { type: SchemaType.STRING, description: "'artists', 'studios' or 'everyone'" },
+      },
+    },
+  },
+  {
     name: "get_work",
     description: "Get the full details of one work by its id: description, the original artist, date and the museum that holds the original, with its source link. Use it before answering questions about a specific work.",
     parameters: { type: SchemaType.OBJECT, properties: { id: { type: SchemaType.STRING } }, required: ["id"] },
@@ -161,6 +180,46 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
       original: row.original ? { artist: row.original.artist, title: row.original.title, date: row.original.date, medium: row.original.medium, heldBy: row.original.holder, source: row.original.sourceUrl, licence: row.original.license } : null,
     };
   }
+  if (name === "get_shows") {
+    const now = new Date();
+    const rows = (await showModel.list({ published: true })).filter((show) => stateOf(show, now) !== "past").slice(0, 6);
+    return {
+      shows: rows.map((show) => ({
+        title: show.title,
+        subtitle: show.subtitle,
+        curator: show.curator,
+        state: stateOf(show, now) === "upcoming" ? "opening soon" : "on view now",
+        opens: show.opensAt.toISOString().slice(0, 10),
+        closes: show.closesAt?.toISOString().slice(0, 10) ?? null,
+        works: show.workIds.length,
+        page: `/shows/${show.slug}`,
+      })),
+    };
+  }
+  if (name === "find_people") {
+    const query = typeof args.query === "string" ? args.query.slice(0, 60).trim() : "";
+    const type = args.type === "studios" || args.type === "everyone" ? args.type : "artists";
+    const words = query.split(/\s+/).filter((word) => word.length > 2);
+    const seenIds = new Set<string>();
+    const people: ReturnType<typeof personCard>[] = [];
+    for (const word of words.length ? words : [""]) {
+      const { items } = await userModel.directory(userModel.directoryFilter({ q: word || undefined, type }), "followers", 0, 6);
+      for (const user of items) if (!seenIds.has(String(user._id))) {
+        seenIds.add(String(user._id));
+        people.push(personCard(user));
+      }
+    }
+    return {
+      people: people.slice(0, 6).map((person) => ({
+        name: person.businessName ?? person.name,
+        about: person.bio,
+        city: person.city,
+        verified: person.isArtist,
+        sells: person.hasShop,
+        page: person.hasShop && person.businessName ? `/artists/${person._id}` : `/people/${person._id}`,
+      })),
+    };
+  }
   return { error: "Unknown tool" };
 }
 
@@ -174,7 +233,9 @@ Rules you must follow:
 - Whenever you suggest a kind of work (for example "a botanical study would hang well beside it"), call search_works first and show real ones as cards instead of describing imaginary ones.
 - Put each recommended work on its own line exactly as [[work:ID|why it fits, at most 6 words]]. Recommend at most 4. The page shows each one as a card with its real price, size and image, so do not write prices or sizes yourself.
 - For facts about a specific work or its original artist, call get_work and only use what it returns; mention that the original is held by the named museum. If you do not know, say so.
-- For how buying, delivery, refunds and selling work, use only the facts below.
+- For how buying, delivery, refunds, selling, the feed, shows, profiles and settings work, use only the site guide below, and name the page or menu path.
+- For shows, call get_shows. For finding artists or studios, call find_people; never invent people.
+- Whenever you point to a page, write its path exactly as given (for example /shows/where-rivers-run or /artists/ID); the chat turns paths into links.
 - If nothing fits, say so kindly and suggest how to widen the search.
 - End every reply with [[next:three short follow-up questions the person might ask, separated by |]].
 - Never ask for or repeat personal details such as phone numbers, addresses or emails.

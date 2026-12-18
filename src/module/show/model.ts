@@ -2,6 +2,14 @@ import type { Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { ListingDoc, ShowDoc } from "../../types/index.js";
 
+export type ShowState = "upcoming" | "on-view" | "past";
+
+export function stateOf(show: Pick<ShowDoc, "opensAt" | "closesAt">, now = new Date()): ShowState {
+  if (show.opensAt > now) return "upcoming";
+  if (show.closesAt && show.closesAt < now) return "past";
+  return "on-view";
+}
+
 const shows = () => getDB().collection<ShowDoc>("shows");
 const listings = () => getDB().collection<ListingDoc>("listings");
 
