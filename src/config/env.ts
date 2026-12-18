@@ -23,4 +23,5 @@ export const env = {
     sandbox: (process.env.SSLCZ_SANDBOX ?? "true") !== "false",
   }),
   cronSecret: () => process.env.CRON_SECRET ?? "",
+  internalSecret: () => process.env.INTERNAL_SECRET ?? "",
 };

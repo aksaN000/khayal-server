@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { Filter } from "mongodb";
 import type { UserDoc } from "../../types/index.js";
+import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
 import { hasShop, hasStudio, isVerifiedArtist, makesArt, personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
@@ -106,6 +107,21 @@ async function exportMine(req: Request, res: Response) {
   sendResponse(res, { message: "Your Khayal data", data });
 }
 
+async function erase(req: Request, res: Response) {
+  const secret = env.internalSecret();
+  if (!secret || req.headers["x-internal-secret"] !== secret) throw new AppError(401, "Not allowed");
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid user id");
+  const user = await userModel.findById(id);
+  if (!user) throw new AppError(404, "Account not found");
+  if (user.role === "admin") throw new AppError(403, "Admin accounts cannot be closed here");
+  if (hasShop(user)) throw new AppError(409, "Your shop is still open. Write to us from the Contact page and we will help you close it and look after your works and orders.");
+  if (await userModel.openOrderCount(id)) throw new AppError(409, "You have orders in progress. Once they are delivered or cancelled you can close your account.");
+  await followModel.removeAllFor(id);
+  const data = await userModel.eraseData(id);
+  sendResponse(res, { message: "Your data was removed", data });
+}
+
 async function block(req: Request, res: Response) {
   const me = toObjectId(req.user!.id)!;
   const target = toObjectId(req.params.id);
@@ -187,4 +203,4 @@ async function getPublicProfile(req: Request, res: Response) {
 }
 
 export const userController = {
-  getPublicProfile, getDirectory, updateSettings, exportMine, block, unblock, getBlocked, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };
+  getPublicProfile, getDirectory, updateSettings, exportMine, erase, block, unblock, getBlocked, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };

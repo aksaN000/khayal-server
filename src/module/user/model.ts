@@ -105,6 +105,55 @@ async function exportFor(id: ObjectId) {
   return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, orders, reviews, applications, notifications };
 }
 
+async function openOrderCount(id: ObjectId) {
+  return getDB()
+    .collection("orders")
+    .countDocuments({
+      $or: [{ buyerId: id }, { sellerId: id }],
+      $and: [{ $or: [{ status: { $in: ["confirmed", "shipped"] } }, { status: "pending", holdUntil: { $gt: new Date() } }, { "problem.decision": null, problem: { $ne: null } }] }],
+    });
+}
+
+async function recount(targets: { targetType: string; targetId: ObjectId }[]) {
+  const db = getDB();
+  const seen = new Set<string>();
+  for (const { targetType, targetId } of targets) {
+    const key = `${targetType}:${String(targetId)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const [appreciationCount, commentCount] = await Promise.all([
+      db.collection("appreciations").countDocuments({ targetType, targetId }),
+      db.collection("comments").countDocuments({ targetType, targetId }),
+    ]);
+    await db.collection(targetType === "post" ? "posts" : "listings").updateOne({ _id: targetId }, { $set: { appreciationCount, commentCount } });
+  }
+}
+
+async function eraseData(id: ObjectId) {
+  const db = getDB();
+  const posts = await db.collection("posts").find({ authorId: id }, { projection: { _id: 1 } }).toArray();
+  const postIds = posts.map((post) => post._id);
+  const touched = [
+    ...(await db.collection("comments").find({ authorId: id }, { projection: { targetType: 1, targetId: 1 } }).toArray()),
+    ...(await db.collection("appreciations").find({ userId: id }, { projection: { targetType: 1, targetId: 1 } }).toArray()),
+  ]
+    .map((row) => ({ targetType: row.targetType as string, targetId: row.targetId as ObjectId }))
+    .filter((row) => !postIds.some((postId) => postId.equals(row.targetId)));
+  await Promise.all([
+    db.collection("comments").deleteMany({ $or: [{ authorId: id }, { targetType: "post", targetId: { $in: postIds } }] }),
+    db.collection("appreciations").deleteMany({ $or: [{ userId: id }, { targetType: "post", targetId: { $in: postIds } }] }),
+    db.collection("posts").deleteMany({ authorId: id }),
+    db.collection("notifications").deleteMany({ userId: id }),
+    db.collection("sellerApplications").deleteMany({ userId: id }),
+    db.collection("reports").updateMany({ reporterId: id }, { $set: { "reporter.name": "Former member" } }),
+    db.collection("orders").updateMany({ buyerId: id }, { $set: { buyer: { name: "Former member", email: "" }, "shippingAddress.name": "Former member", "shippingAddress.phone": "", "shippingAddress.address": "" } }),
+    db.collection("reviews").updateMany({ reviewerId: id }, { $set: { reviewer: { name: "Former collector", image: null } } }),
+    users().updateMany({ blocked: id }, { $pull: { blocked: id } }),
+  ]);
+  await recount(touched);
+  return { posts: postIds.length, touched: touched.length };
+}
+
 function addBlock(id: ObjectId, target: ObjectId) {
   return users().updateOne({ _id: id }, { $addToSet: { blocked: target } });
 }
@@ -162,4 +211,4 @@ function isFollowing(followerId: ObjectId, followingId: ObjectId) {
   return getDB().collection("follows").countDocuments({ followerId, followingId }, { limit: 1 }).then(Boolean);
 }
 
-export const userModel = { directoryFilter, exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };
+export const userModel = { openOrderCount, eraseData, directoryFilter, exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };

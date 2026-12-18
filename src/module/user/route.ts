@@ -15,6 +15,7 @@ router.get("/me/export", verifyToken, userController.exportMine);
 router.get("/", verifyToken, verifyAdmin, userController.getUsers);
 router.get("/directory", optionalUser, userController.getDirectory);
 router.get("/:id/public", optionalUser, userController.getPublicProfile);
+router.post("/:id/erase", userController.erase);
 router.post("/:id/block", verifyToken, userController.block);
 router.delete("/:id/block", verifyToken, userController.unblock);
 router.get("/:id", verifyToken, verifyAdmin, userController.getUser);
