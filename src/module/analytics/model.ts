@@ -5,6 +5,7 @@ export const RANGES = { "7d": 7, "30d": 30, "90d": 90, "12m": 365 } as const;
 export type Range = keyof typeof RANGES;
 
 const TZ = "Asia/Dhaka";
+const OPEN_PROBLEM = { problem: { $ne: null }, "problem.decision": null };
 const DAY = 24 * 60 * 60 * 1000;
 
 function window(range: Range) {
@@ -151,7 +152,7 @@ async function activity(sellerId?: ObjectId) {
 async function adminOverview(range: Range) {
   const db = getDB();
   const paid = { paymentStatus: { $in: ["paid", "refunded"] } };
-  const [people, works, orders, revenue, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events] =
+  const [people, works, orders, revenue, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events, openProblems] =
     await Promise.all([
       metric("user", {}, 1, range),
       metric("listings", {}, 1, range),
@@ -175,8 +176,9 @@ async function adminOverview(range: Range) {
       db.collection("sellerApplications").countDocuments({ status: "pending" }),
       db.collection("contactMessages").countDocuments({ status: "new" }),
       db.collection("reports").countDocuments({ status: "open" }),
-      db.collection("orders").countDocuments({ status: "confirmed", updatedAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+      db.collection("orders").countDocuments({ status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       activity(),
+      db.collection("orders").countDocuments(OPEN_PROBLEM),
     ]);
   const { keys, unit } = bucketKeys(range);
   return {
@@ -195,6 +197,7 @@ async function adminOverview(range: Range) {
       newMessages,
       openReports,
       lateShipments,
+      openProblems,
     },
     listingStatus,
     topCategories,
@@ -204,7 +207,7 @@ async function adminOverview(range: Range) {
 
 async function sellerOverview(sellerId: ObjectId, range: Range) {
   const db = getDB();
-  const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events] = await Promise.all([
+  const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events, problems] = await Promise.all([
     metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range),
     metric("orders", { sellerId, paymentStatus: "paid" }, "$sellerEarning", range),
     metric("listings", { sellerId }, 1, range),
@@ -238,6 +241,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
     db.collection("orders").countDocuments({ sellerId, status: "confirmed" }),
     db.collection("listings").countDocuments({ sellerId, status: "rejected" }),
     activity(sellerId),
+    db.collection("orders").countDocuments({ sellerId, ...OPEN_PROBLEM, "problem.artistReply": null }),
   ]);
   const { keys, unit } = bucketKeys(range);
   const live = listingStatus.find((row) => row.status === "approved")?.n ?? 0;
@@ -259,7 +263,7 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
       works: { ...works, series: fill(works.series, keys) },
     },
     totals: { views: totals[0]?.views ?? 0, sold: totals[0]?.sold ?? 0, liveValue: totals[0]?.value ?? 0, live },
-    attention: { toShip, rejected, pending: listingStatus.find((row) => row.status === "pending")?.n ?? 0 },
+    attention: { toShip, rejected, problems, pending: listingStatus.find((row) => row.status === "pending")?.n ?? 0 },
     listingStatus,
     topWorks,
     ratings: {
@@ -341,23 +345,25 @@ async function userOverview(userId: ObjectId) {
 async function badges(role: string, userId: ObjectId) {
   const db = getDB();
   if (role === "admin") {
-    const [works, applications, messages, reports, orders, suggested] = await Promise.all([
+    const [works, applications, messages, reports, orders, suggested, problems] = await Promise.all([
       db.collection("listings").countDocuments({ status: "pending" }),
       db.collection("sellerApplications").countDocuments({ status: "pending" }),
       db.collection("contactMessages").countDocuments({ status: "new" }),
       db.collection("reports").countDocuments({ status: "open" }),
-      db.collection("orders").countDocuments({ status: "confirmed", updatedAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+      db.collection("orders").countDocuments({ status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       db.collection("categories").countDocuments({ isActive: false, suggestedBy: { $type: "objectId" } }),
+      db.collection("orders").countDocuments(OPEN_PROBLEM),
     ]);
     return {
-      "/dashboard/admin/categories": suggested, "/dashboard/admin/listings": works, "/dashboard/admin/sellers": applications, "/dashboard/admin/messages": messages, "/dashboard/admin/reports": reports, "/dashboard/admin/orders": orders };
+      "/dashboard/admin/categories": suggested, "/dashboard/admin/listings": works, "/dashboard/admin/sellers": applications, "/dashboard/admin/messages": messages, "/dashboard/admin/reports": reports, "/dashboard/admin/orders": orders + problems };
   }
   if (role === "seller") {
-    const [rejected, toShip] = await Promise.all([
+    const [rejected, toShip, problems] = await Promise.all([
       db.collection("listings").countDocuments({ sellerId: userId, status: "rejected" }),
       db.collection("orders").countDocuments({ sellerId: userId, status: "confirmed" }),
+      db.collection("orders").countDocuments({ sellerId: userId, ...OPEN_PROBLEM, "problem.artistReply": null }),
     ]);
-    return { "/dashboard/seller/listings": rejected, "/dashboard/seller/sales": toShip };
+    return { "/dashboard/seller/listings": rejected, "/dashboard/seller/sales": toShip + problems };
   }
   const toConfirm = await db.collection("orders").countDocuments({ buyerId: userId, status: "shipped" });
   return { "/dashboard/user/orders": toConfirm };
