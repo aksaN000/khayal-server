@@ -68,7 +68,7 @@ async function listPeople(ids: ObjectId[]) {
 async function suggestions(userId: ObjectId | null, exclude: ObjectId[], limit: number) {
   return users()
     .aggregate([
-      { $match: { _id: { $nin: [...exclude, ...(userId ? [userId] : [])] }, isBanned: { $ne: true }, hidden: { $ne: true }, $or: [{ role: "seller", sellerStatus: "approved" }, { artistVerified: true }] } },
+      { $match: { _id: { $nin: [...exclude, ...(userId ? [userId] : [])] }, isBanned: { $ne: true }, hidden: { $ne: true }, role: { $ne: "admin" }, $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { artistVerified: true }, { makesArt: true }] } },
       { $lookup: { from: "listings", let: { id: "$_id" }, pipeline: [{ $match: { $expr: { $eq: ["$sellerId", "$$id"] }, status: "approved" } }, { $count: "n" }], as: "works" } },
       {
         $project: {
@@ -79,9 +79,10 @@ async function suggestions(userId: ObjectId | null, exclude: ObjectId[], limit: 
           businessName: { $cond: [{ $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] }, "$businessName", null] },
           followerCount: { $ifNull: ["$followerCount", 0] },
           works: { $ifNull: [{ $first: "$works.n" }, 0] },
+          verified: { $or: [{ $eq: ["$artistVerified", true] }, { $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] }] },
         },
       },
-      { $sort: { followerCount: -1, works: -1 } },
+      { $sort: { verified: -1, followerCount: -1, works: -1, _id: 1 } },
       { $limit: limit },
     ])
     .toArray();

@@ -12,9 +12,15 @@ import { feedQuerySchema } from "./validation.js";
 
 async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
   const ids = rows.map((row) => row._id);
-  const [mine, tops] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids)]);
+  const [mine, tops, follows] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids), viewer ? followModel.followingIds(viewer) : []]);
   const top = new Map(tops.map((row) => [String(row._id), row.first]));
-  return rows.map((row) => ({ ...row, appreciated: mine.has(String(row._id)), topComment: top.get(String(row._id)) ?? null }));
+  const followed = new Set(follows.map(String));
+  return rows.map((row) => ({
+    ...row,
+    appreciated: mine.has(String(row._id)),
+    topComment: top.get(String(row._id)) ?? null,
+    followingAuthor: followed.has(String(row.authorId)),
+  }));
 }
 
 function workItem(work: ListingDoc & { at: Date }, appreciated: boolean) {
