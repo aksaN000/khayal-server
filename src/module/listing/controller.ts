@@ -20,6 +20,7 @@ import { accessOf, can } from "../../utils/studio.js";
 import { featuredFilter, realOnly } from "../site/model.js";
 import { coloursOf } from "../../utils/colour.js";
 import { visibleCity } from "../../utils/privacy.js";
+import { settledPage } from "../../utils/paging.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -74,10 +75,12 @@ async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
   return filter;
 }
 
-async function paginate(res: Response, query: ListQuery, base: Filter<ListingDoc>, message: string) {
+// settle: admin lists step back to the last page when the one asked for has emptied; public browsing pages never move
+async function paginate(res: Response, query: ListQuery, base: Filter<ListingDoc>, message: string, settle = false) {
   const filter = await buildFilter(query, base);
-  const skip = (query.page - 1) * query.limit;
-  const { items, total } = filter ? await listingModel.findMany(filter, SORT_MAP[query.sort], skip, query.limit) : { items: [], total: 0 };
+  const run = (skip: number, limit: number) => (filter ? listingModel.findMany(filter, SORT_MAP[query.sort], skip, limit) : Promise.resolve({ items: [], total: 0 }));
+  if (settle) return sendResponse(res, { message, data: await settledPage(query.page, query.limit, run) });
+  const { items, total } = await run((query.page - 1) * query.limit, query.limit);
   sendResponse(res, {
     message,
     data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },
@@ -138,7 +141,7 @@ async function getMyListings(req: Request, res: Response) {
 
 async function getAllForAdmin(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
-  await paginate(res, query, { ...(query.status ? { status: query.status } : {}), ...(await realOnly()) }, "All listings retrieved");
+  await paginate(res, query, { ...(query.status ? { status: query.status } : {}), ...(await realOnly()) }, "All listings retrieved", true);
 }
 
 async function getSimilar(req: Request, res: Response) {

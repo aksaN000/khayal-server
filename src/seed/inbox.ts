@@ -206,5 +206,11 @@ export async function seedInbox(db: Db, proofImages: string[], now: number) {
     );
   }
 
+  // a few readers on the letters list, so the admin list has something to show in the demo
+  const letters = db.collection("newsletter");
+  for (const [index, name] of ["reader.dhaka", "reader.sylhet", "reader.khulna", "reader.rajshahi", "reader.chattogram"].entries()) {
+    await letters.updateOne({ email: `${name}@sample.khayal.art` }, { $set: { email: `${name}@sample.khayal.art`, seed: true, createdAt: new Date(now - (index * 5 + 2) * DAY) } }, { upsert: true });
+  }
+
   return { applications: APPLICANTS.length, messages: MESSAGES.length };
 }

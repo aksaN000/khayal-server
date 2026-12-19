@@ -44,6 +44,17 @@ try {
   check("not while the owner's profile is hidden", (await call("GET", at())).status === 404);
   await db.collection("user").updateOne({ _id: aId }, { $set: { hidden: false } });
 
+  // a public collection can be reported; once the team hides it, it stays private
+  check("a public collection can be reported", (await call("POST", "/reports", B, { targetType: "collection", targetId: id, reason: "abuse" })).status === 201);
+  const adminEmail = `t.coladmin.${tag}@example.com`;
+  await account(adminEmail);
+  await db.collection("user").updateOne({ email: adminEmail }, { $set: { role: "admin" } });
+  const ADM = await token(adminEmail);
+  const report = (await call("GET", "/reports", ADM)).body.data.items.find((r) => r.targetType === "collection" && String(r.targetId) === id);
+  check("the team hides it", (await call("PATCH", `/reports/${report?._id}`, ADM, { action: "hide", note: "Testing a hidden collection" })).status === 200 && (await call("GET", at())).status === 404);
+  check("its owner cannot make it public again -> 403", (await call("PATCH", at(), A, { public: true })).status === 403);
+  check("the team can put it back", (await call("PATCH", `/reports/${report?._id}/restore`, ADM)).status === 200 && (await call("PATCH", at(), A, { public: true })).status === 200);
+
   check("remove a work", (await call("DELETE", at(`/works/${works[0]._id}`), A)).status === 200 && (await db.collection("collections").findOne({ _id: new ObjectId(id) })).workIds.length === 1);
   check("rename", (await call("PATCH", at(), A, { name: "For the long hallway" })).body.data?.name === "For the long hallway");
   const demo = await token("demo.user@khayal.art", "Viewer123");
@@ -63,6 +74,7 @@ try {
   check("no crash", false, error.stack);
 } finally {
   await cleanup(async (ids) => {
+    await db.collection("reports").deleteMany({ reporterId: { $in: ids } });
     await db.collection("collections").deleteMany({ ownerId: { $in: ids } });
   });
   summary();

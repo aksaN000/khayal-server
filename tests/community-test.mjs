@@ -97,6 +97,10 @@ try {
   check("author still sees hidden post", (await call("GET", `/posts/${postId}`, T.artist)).status === 200);
   check("author notified it was hidden", (await notes(T.artist)).includes("content_hidden"));
   check("handled report cannot be handled again -> 409", (await call("PATCH", `/reports/${postReport._id}`, T.admin, { action: "dismiss" })).status === 409);
+  // a hide can be undone
+  check("a hidden post can be put back -> 200", (await call("PATCH", `/reports/${postReport._id}/restore`, T.admin)).status === 200);
+  check("and is on view again", (await call("GET", `/posts/${postId}`)).status === 200);
+  check("putting it back twice -> 409", (await call("PATCH", `/reports/${postReport._id}/restore`, T.admin)).status === 409);
 
   await db.collection("user").updateOne({ email: E.other }, { $set: { makesArt: true } });
   const p2 = await call("POST", "/posts", T.other, { kind: "thought", caption: "Visiting the Shilpakala show today.", images: [img] });

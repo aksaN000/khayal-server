@@ -12,8 +12,8 @@ async function sendMessage(req: Request, res: Response) {
   sendResponse(res, { statusCode: 201, message: "Thank you. Your message has reached the Khayal team." });
 }
 
-async function getMessages(_req: Request, res: Response) {
-  const data = await contactModel.list(100, await realOnly());
+async function getMessages(req: Request, res: Response) {
+  const data = await contactModel.list(await realOnly(), req.query.show !== "all", Number(req.query.page) || 1, 20);
   sendResponse(res, { message: "Messages retrieved", data });
 }
 

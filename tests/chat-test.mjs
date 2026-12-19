@@ -20,6 +20,15 @@ try {
   const reply = await call("POST", `/messages/${conv}`, B, { text: "Yes, two are left.", clientId: cid(), replyTo: 1 });
   check("a reply quotes the message it answers", reply.status === 201 && reply.body.data.replyTo?.seq === 1 && /river print/.test(reply.body.data.replyTo.text) && reply.body.data.replyTo.mine === false);
 
+  // a message can be reported by the person it was sent to, with what it said kept for the team
+  const outsider = await token(await account(`t.chatc.${tag}@example.com`));
+  const firstId = first.body.data.message?._id ?? (await db.collection("messages").findOne({ conversationId: new ObjectId(conv), seq: 1 }))._id;
+  check("someone outside the conversation cannot report its messages -> 404", (await call("POST", "/reports", outsider, { targetType: "message", targetId: String(firstId), reason: "abuse" })).status === 404);
+  check("the person it was sent to can -> 201", (await call("POST", "/reports", B, { targetType: "message", targetId: String(firstId), reason: "abuse" })).status === 201);
+  const kept = await db.collection("reports").findOne({ targetType: "message", targetId: new ObjectId(String(firstId)) });
+  check("the report keeps what the message said", /river print/.test(kept?.snapshot.text ?? ""));
+  await db.collection("reports").deleteMany({ targetType: "message", targetId: new ObjectId(String(firstId)) });
+
   // photos
   check("photos from elsewhere on the web are refused", (await call("POST", `/messages/${conv}`, A, { images: [{ url: "https://evil.example/x.jpg", thumb: "https://evil.example/x.jpg" }], clientId: cid() })).status === 400);
   check("more than 4 photos are refused", (await call("POST", `/messages/${conv}`, A, { images: Array(5).fill(PHOTO), clientId: cid() })).status === 400);

@@ -47,6 +47,7 @@ async function update(req: Request, res: Response) {
   const found = await own(req);
   const user = await userModel.findById(found.ownerId);
   const change = { ...req.body };
+  if (found.adminHidden && change.public) throw new AppError(403, "The Khayal team took this collection off your profile after a report, so it stays private");
   if (user && isDemo(user)) {
     if (change.public) throw new AppError(403, "Collections made with a shared demo account stay private");
     // every visitor can write as a demo account, so the words of a collection already public stay as seeded

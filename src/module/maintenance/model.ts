@@ -20,6 +20,7 @@ const DATE_FIELDS: Record<string, string[]> = {
   shows: ["createdAt", "updatedAt", "opensAt", "closesAt", "receptionAt", "remindersSentAt"],
   conversations: ["createdAt", "lastMessageAt", "lastMessage.at"],
   messages: ["createdAt"],
+  newsletter: ["createdAt"],
   listingViews: ["day"],
 };
 

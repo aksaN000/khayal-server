@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { verifyToken } from "../../middleware/verifyToken.js";
@@ -15,8 +16,9 @@ const createSchema = z.object({
 });
 const resolveSchema = z.object({ action: z.enum(["hide", "ban", "dismiss"], { error: "Choose an action" }), note: z.string().trim().max(300).optional() });
 
-router.post("/", verifyToken, validateRequest(createSchema), reportController.createReport);
+router.post("/", verifyToken, actAs("messages", { optional: true }), validateRequest(createSchema), reportController.createReport);
 router.get("/", verifyToken, verifyAdmin, reportController.listReports);
 router.patch("/:id", verifyToken, verifyAdmin, validateRequest(resolveSchema), reportController.resolveReport);
+router.patch("/:id/restore", verifyToken, verifyAdmin, reportController.restoreReport);
 
 export const reportRoutes = router;

@@ -39,6 +39,7 @@ function ensureIndexes(database: Db) {
     c("user").createIndex({ kind: 1, "members.userId": 1 }),
     c("studioInvites").createIndex({ studioId: 1, userId: 1 }, { unique: true }),
     c("studioInvites").createIndex({ userId: 1, createdAt: -1 }),
+    c("newsletter").createIndex({ email: 1 }, { unique: true }),
   ]);
 }
 

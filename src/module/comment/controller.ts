@@ -56,6 +56,7 @@ async function addComment(req: Request, res: Response) {
     author: { name: identity.name, image: identity.image, isArtist: identity.isArtist, asStudio },
     parentId,
     text: req.body.text,
+    postedBy: req.user!.actingFor ? { id: person, name: req.user!.actingFor.personName } : null,
     isHidden: false,
     createdAt: new Date(),
   });

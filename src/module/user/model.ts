@@ -6,6 +6,7 @@ import { identityOf } from "../post/model.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { visibleCity } from "../../utils/privacy.js";
+import { newsletterModel } from "../newsletter/model.js";
 
 const users = () => getDB().collection<UserDoc>("user");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -112,8 +113,12 @@ async function exportFor(id: ObjectId) {
     db.collection("notifications").find({ userId: id }).sort({ createdAt: -1 }).limit(200).toArray(),
     db.collection("messages").find({ senderId: id }, { projection: { clientId: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray(),
   ]);
-  const [works, collections] = await Promise.all([db.collection("listings").find({ sellerId: id }, hide).toArray(), db.collection("collections").find({ ownerId: id }).toArray()]);
-  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, collections, orders, reviews, applications, notifications, messagesSent };
+  const [works, collections, letters] = await Promise.all([
+    db.collection("listings").find({ sellerId: id }, hide).toArray(),
+    db.collection("collections").find({ ownerId: id }).toArray(),
+    profile?.email ? newsletterModel.findEmail(profile.email) : null,
+  ]);
+  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, collections, orders, reviews, applications, notifications, messagesSent, letters };
 }
 
 async function openOrderCount(id: ObjectId) {
@@ -142,6 +147,9 @@ async function recount(targets: { targetType: string; targetId: ObjectId }[]) {
 
 async function eraseData(id: ObjectId) {
   const db = getDB();
+  // the letters list holds only an address, so closing the account takes it off too
+  const email = (await users().findOne({ _id: id }, { projection: { email: 1 } }))?.email;
+  if (email) await newsletterModel.removeEmail(email);
   const posts = await db.collection("posts").find({ authorId: id }, { projection: { _id: 1 } }).toArray();
   const postIds = posts.map((post) => post._id);
   const touched = [

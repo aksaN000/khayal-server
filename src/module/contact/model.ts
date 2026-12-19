@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
+import { pageOf } from "../../utils/paging.js";
 
 export type ContactMessage = {
   name: string;
@@ -17,8 +18,13 @@ async function create(doc: ContactMessage) {
   return result.insertedId;
 }
 
-function list(limit: number, filter: Record<string, unknown> = {}) {
-  return messages().find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
+// a page of notes, with the totals the tabs show
+async function list(filter: Record<string, unknown>, unreadOnly: boolean, requested: number, limit: number) {
+  const shown = unreadOnly ? { ...filter, status: "new" } : filter;
+  const [total, unread, all] = await Promise.all([messages().countDocuments(shown), messages().countDocuments({ ...filter, status: "new" }), messages().countDocuments(filter)]);
+  const { skip, meta } = pageOf(requested, limit, total);
+  const items = await messages().find(shown).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray();
+  return { items, unread, all, meta };
 }
 
 function markRead(id: ObjectId) {

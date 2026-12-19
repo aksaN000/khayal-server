@@ -13,6 +13,7 @@ import { reviewerShown } from "../user/model.js";
 import { accessOf } from "../../utils/studio.js";
 import { realOnly } from "../site/model.js";
 import { sellerKind } from "../../utils/artist.js";
+import { settledPage } from "../../utils/paging.js";
 
 // Public pages never carry the reviewer's account id, so a review signed "A collector in Dhaka" stays that way.
 const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) =>
@@ -88,8 +89,7 @@ async function getAll(req: Request, res: Response) {
     const text = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [{ "reviewer.name": text }, { "listing.title": text }, { comment: text }];
   }
-  const { items, total } = await reviewModel.findMany(filter, (query.page - 1) * query.limit, query.limit);
-  sendResponse(res, { message: "All reviews retrieved", data: { items, meta: meta(query.page, query.limit, total) } });
+  sendResponse(res, { message: "All reviews retrieved", data: await settledPage(query.page, query.limit, (skip, limit) => reviewModel.findMany(filter, skip, limit)) });
 }
 
 async function setVisibility(req: Request, res: Response) {

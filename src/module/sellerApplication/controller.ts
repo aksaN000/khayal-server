@@ -11,6 +11,7 @@ import { userModel } from "../user/model.js";
 import { applicationModel } from "./model.js";
 import { listQuery } from "./validation.js";
 import { realOnly } from "../site/model.js";
+import { settledPage } from "../../utils/paging.js";
 
 async function apply(req: Request, res: Response) {
   const userId = toObjectId(req.user!.id)!;
@@ -58,11 +59,8 @@ async function getMine(req: Request, res: Response) {
 async function getApplications(req: Request, res: Response) {
   const query = listQuery.parse(req.query);
   const filter: Filter<SellerApplicationDoc> = { ...(query.status ? { status: query.status } : {}), ...(query.type ? { type: query.type } : {}), ...(await realOnly()) };
-  const { items, total } = await applicationModel.findMany(filter, (query.page - 1) * query.limit, query.limit);
-  sendResponse(res, {
-    message: "Applications retrieved",
-    data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },
-  });
+  const data = await settledPage(query.page, query.limit, (skip, limit) => applicationModel.findMany(filter, skip, limit));
+  sendResponse(res, { message: "Applications retrieved", data });
 }
 
 async function review(req: Request, res: Response) {

@@ -368,6 +368,8 @@ export type CommentDoc = {
   author: { name: string; image: string | null; isArtist: boolean; asStudio?: boolean };
   parentId: ObjectId | null;
   text: string;
+  // the member who wrote it when it was written as a studio
+  postedBy?: { id: ObjectId; name: string } | null;
   isHidden: boolean;
   authorBanned?: boolean;
   seed?: boolean;
@@ -378,7 +380,7 @@ export type AppreciationDoc = { _id: ObjectId; userId: ObjectId; targetType: Tar
 
 export type FollowDoc = { _id: ObjectId; followerId: ObjectId; followingId: ObjectId; seed?: boolean; createdAt: Date };
 
-export const REPORT_TARGETS = ["post", "comment", "user", "listing", "message"] as const;
+export const REPORT_TARGETS = ["post", "comment", "user", "listing", "message", "collection"] as const;
 export const REPORT_REASONS = ["spam", "abuse", "not-their-work", "inappropriate", "scam", "other"] as const;
 
 export type ReportDoc = {
@@ -389,9 +391,10 @@ export type ReportDoc = {
   targetId: ObjectId;
   reason: (typeof REPORT_REASONS)[number];
   note: string;
-  snapshot: { text: string; image: string | null; authorId: ObjectId | null; authorName: string | null; link: string };
+  // writer: the member who wrote it, when it was written for a studio
+  snapshot: { text: string; image: string | null; authorId: ObjectId | null; authorName: string | null; link: string; writerId?: ObjectId | null; writerName?: string | null };
   status: "open" | "actioned" | "dismissed";
-  action: "hidden" | "banned" | "dismissed" | null;
+  action: "hidden" | "banned" | "dismissed" | "restored" | null;
   resolvedBy: ObjectId | null;
   resolvedAt: Date | null;
   seed?: boolean;
@@ -472,6 +475,8 @@ export type CollectionDoc = {
   note: string;
   workIds: ObjectId[];
   public: boolean;
+  // taken off public view by the team after a report; only the team can put it back
+  adminHidden?: boolean;
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
