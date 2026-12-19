@@ -6,6 +6,9 @@ import { escapeRegex } from "../../utils/escapeRegex.js";
 export const VECTOR_INDEX = "listing_vectors";
 export const EMBED_DIMS = 768;
 
+// bump when what goes into a work's fingerprint changes, so every work is embedded again
+export const EMBED_VERSION = `gemini-embedding-2/${EMBED_DIMS}/image+words`;
+
 const listings = () => getDB().collection<ListingDoc & { embedding?: number[]; embeddingModel?: string }>("listings");
 
 const PUBLIC: Document = {
@@ -90,7 +93,7 @@ async function search(input: SearchInput) {
   if (input.text) {
     const words = input.text.split(/\s+/).filter((word) => word.length > 2).slice(0, 6).map((word) => new RegExp(escapeRegex(word), "i"));
     if (words.length) {
-      const textFilter = { ...filter, $or: words.flatMap((word) => [{ title: word }, { description: word }, { medium: word }, { "original.artist": word }, { "category.name": word }]) } as Filter<ListingDoc>;
+      const textFilter = { ...filter, $or: words.flatMap((word) => [{ title: word }, { description: word }, { medium: word }, { "original.artist": word }, { "original.note.text": word }, { "category.name": word }]) } as Filter<ListingDoc>;
       const rows = await listings().find(textFilter, { projection: PUBLIC }).sort({ views: -1 }).limit(input.limit).toArray();
       if (rows.length > 0) return rows;
     }
@@ -121,13 +124,22 @@ function listCategories() {
 
 function needsEmbedding(limit: number) {
   return listings()
-    .find({ status: { $in: ["approved", "sold"] }, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: `gemini-embedding-2/${EMBED_DIMS}` } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
+    .find({ status: { $in: ["approved", "sold"] }, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: EMBED_VERSION } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
     .limit(limit)
     .toArray();
 }
 
+// The words that describe a work for its fingerprint: title, artist, medium and the museum's note.
+async function embeddingText(id: ObjectId) {
+  const work = await listings().findOne({ _id: id }, { projection: { title: 1, medium: 1, "category.name": 1, "original.artist": 1, "original.note.text": 1 } });
+  if (!work) return { text: "", hasNote: false };
+  const note = work.original?.note?.text ?? "";
+  const text = [work.title, work.original?.artist && `by ${work.original.artist}`, work.medium, work.category?.name, note].filter(Boolean).join(". ");
+  return { text, hasNote: Boolean(note) };
+}
+
 function saveEmbedding(id: ObjectId, embedding: number[]) {
-  return listings().updateOne({ _id: id }, { $set: { embedding, embeddingModel: `gemini-embedding-2/${EMBED_DIMS}` } });
+  return listings().updateOne({ _id: id }, { $set: { embedding, embeddingModel: EMBED_VERSION } });
 }
 
 async function ensureVectorIndex() {
@@ -151,4 +163,4 @@ async function ensureVectorIndex() {
   return "BUILDING";
 }
 
-export const rubaiModel = { search, findPublic, findDetail, listCategories, needsEmbedding, saveEmbedding, ensureVectorIndex };
+export const rubaiModel = { search, findPublic, findDetail, listCategories, needsEmbedding, saveEmbedding, ensureVectorIndex, embeddingText };

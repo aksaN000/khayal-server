@@ -23,6 +23,7 @@ Accounts and roles
 
 Works, editions and prices
 - The sample studios offer numbered fine-art prints after museum works, credited "after" the original artist; the originals stay in their museums. Image sources are on the Image credits page (/credits).
+- Many sample works have "About the original" on their page: the holding museum's own note about the original (from the Art Institute of Chicago, shared under CC BY 4.0, or the Cleveland Museum of Art, CC0), shown separately from the studio's words about the print. Rubai can draw on these notes.
 - A print is sold as an edition (for example an edition of 25). The page shows how many prints are left; each buyer gets the next number, written on their order and receipt. When every print has been collected the work shows "Edition collected". Originals are one of a kind.
 - A fine-art (giclee) print uses archival pigment inks on heavy cotton paper. Framed works come in natural wood with a mat and glazing. Unframed prints ship flat between boards.
 - Condition labels: "Fresh from the studio" (never owned), "Pre-owned, as new", "Pre-owned, shows age", "Restored".

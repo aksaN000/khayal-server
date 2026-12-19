@@ -17,6 +17,7 @@ import { SEED_STUDIOS, type SeedStudio } from "./studios.js";
 
 type CatalogWork = {
   key: string;
+  note?: { text: string; source: string; license: string };
   title: string;
   artist: string;
   date: string;
@@ -257,7 +258,7 @@ async function seed() {
           framed,
           editionSize,
           stock: isPending ? editionSize : stock,
-          original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license },
+          original: { artist: work.artist, title: work.title, date: work.date ?? "", medium: work.medium ?? "", holder: work.holder, sourceUrl: work.sourceUrl, license: work.license, note: work.note ?? null },
           deliveryFee: framed ? 180 : 120,
           rejectionReason: null,
           approvedAt: isPending ? null : createdAt,

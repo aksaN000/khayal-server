@@ -67,10 +67,23 @@ export async function embedImage(url: string) {
   return result.embeddings?.[0]?.values ?? null;
 }
 
+const unit = (v: number[]) => {
+  const length = Math.hypot(...v) || 1;
+  return v.map((x) => x / length);
+};
+
+// One fingerprint per work in the same space as Rubai's mood queries: mostly how it looks, partly what it is about.
+// A museum note carries more meaning than a bare title, so it gets more weight.
 export async function embedListing(id: ObjectId, imageUrl: string) {
-  const vector = await embedImage(imageUrl);
-  if (vector) await rubaiModel.saveEmbedding(id, vector);
-  return Boolean(vector);
+  const image = await embedImage(imageUrl);
+  if (!image) return false;
+  const { text, hasNote } = await rubaiModel.embeddingText(id);
+  const words = text ? await embedText(text) : null;
+  const weight = hasNote ? 0.35 : 0.15;
+  const [look, meaning] = [unit(image), words ? unit(words) : null];
+  const vector = meaning ? unit(look.map((x, i) => (1 - weight) * x + weight * meaning[i])) : image;
+  await rubaiModel.saveEmbedding(id, vector);
+  return true;
 }
 
 async function withRetry<T>(run: () => Promise<T>) {
@@ -177,7 +190,18 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
       ...compact(row as Row),
       status: row.status === "sold" ? "sold" : "available",
       description: row.description,
-      original: row.original ? { artist: row.original.artist, title: row.original.title, date: row.original.date, medium: row.original.medium, heldBy: row.original.holder, source: row.original.sourceUrl, licence: row.original.license } : null,
+      original: row.original
+        ? {
+            artist: row.original.artist,
+            title: row.original.title,
+            date: row.original.date,
+            medium: row.original.medium,
+            heldBy: row.original.holder,
+            source: row.original.sourceUrl,
+            licence: row.original.license,
+            museumNote: row.original.note ? { text: row.original.note.text, from: row.original.note.source, licence: row.original.note.license } : null,
+          }
+        : null,
     };
   }
   if (name === "get_shows") {
@@ -232,7 +256,7 @@ Rules you must follow:
 - Recommend works ONLY from search_works or get_work results in this conversation. Never invent works, artists, prices, sizes or availability.
 - Whenever you suggest a kind of work (for example "a botanical study would hang well beside it"), call search_works first and show real ones as cards instead of describing imaginary ones.
 - Put each recommended work on its own line exactly as [[work:ID|why it fits, at most 6 words]]. Recommend at most 4. The page shows each one as a card with its real price, size and image, so do not write prices or sizes yourself.
-- For facts about a specific work or its original artist, call get_work and only use what it returns; mention that the original is held by the named museum. If you do not know, say so.
+- For facts about a specific work or its original artist, call get_work and only use what it returns; mention that the original is held by the named museum. When it includes a museumNote, you may draw on it, saying it comes from that museum's notes. If you do not know, say so.
 - For how buying, delivery, refunds, selling, the feed, shows, profiles and settings work, use only the site guide below, and name the page or menu path.
 - For shows, call get_shows, then name each show with its /shows/slug path in your reply; only works appear as cards, so shows and people must be written out. Whenever someone asks which artists or studios to follow, meet or look at, call find_people first and write each person's name followed by their path in brackets, for example Nadia Rahman (/artists/ID), with a few words on why they fit; never invent people and never answer that question from the site guide alone.
 - Whenever you point to a page, write its path exactly as given (for example /shows/where-rivers-run or /artists/ID); the chat turns paths into links. Write the bare path, never markdown link syntax like [text](path).

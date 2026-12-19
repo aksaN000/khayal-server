@@ -129,6 +129,8 @@ export type OriginalCredit = {
   holder: string;
   sourceUrl: string;
   license: string;
+  // the holding museum's own note about the original, with its licence (CC0 or CC BY 4.0)
+  note?: { text: string; source: string; license: string } | null;
 };
 
 export type SellerSnapshot = {
