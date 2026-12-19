@@ -64,6 +64,7 @@ jobs:
           BETTER_AUTH_URL=http://localhost:3000
           NEXT_PUBLIC_API_URL=http://localhost:5000
           INTERNAL_SECRET=$INTERNAL
+          AUTH_RATE_LIMIT=off
           ADMIN_EMAIL=ci.admin@example.com
           ADMIN_PASSWORD=$(openssl rand -hex 12)
           EOF
