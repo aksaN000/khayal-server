@@ -150,6 +150,9 @@ export type ListingDoc = {
   title: string;
   description: string;
   images: ListingImage[];
+  // the main colours of the first image, and the colour families they make (for browsing by colour)
+  palette?: { hex: string; share: number }[] | null;
+  colours?: string[];
   price: number;
   categoryId: ObjectId;
   category: { name: string; slug: string };

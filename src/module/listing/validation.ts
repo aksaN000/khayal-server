@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COLOURS } from "../../utils/colour.js";
 import { CONDITIONS, LISTING_KINDS, LISTING_STATUSES } from "../../types/index.js";
 
 export const CATEGORY_NAME = /^[\p{L}\p{N}][\p{L}\p{N} &,'-]*$/u;
@@ -32,6 +33,11 @@ const listingFields = {
     .min(20, "Describe the work in at least 20 characters")
     .max(3000, "Keep the description under 3000 characters"),
   images: z.array(imageSchema).min(1, "Add at least one photo of the work").max(8, "You can add up to 8 photos"),
+  // read from the first photo in the browser
+  palette: z
+    .array(z.object({ hex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), share: z.number().min(0).max(1) }))
+    .max(8)
+    .nullable(),
   price: z.number({ error: "Enter a price" }).int("Use a whole number of taka").min(100, "The price must be at least 100 taka").max(10_000_000, "The price is too high"),
   categoryId: objectId,
   newCategory: z
@@ -72,6 +78,7 @@ export const createListingSchema = z.object({
   original: listingFields.original.default(null),
   deliveryFee: listingFields.deliveryFee.default(150),
   credit: listingFields.credit.default(null),
+  palette: listingFields.palette.default(null),
 }).refine((value) => Boolean(value.categoryId) !== Boolean(value.newCategory), {
   message: "Choose a category, or suggest a new one",
   path: ["categoryId"],
@@ -111,6 +118,7 @@ export const listQuerySchema = z.object({
   featured: z.enum(["true", "false"]).optional(),
   includeSold: z.enum(["true", "false"]).optional(),
   status: z.enum(LISTING_STATUSES).optional(),
+  colour: z.enum(COLOURS).optional(),
   sort: z.enum(SORTS).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(12),

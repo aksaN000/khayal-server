@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "tsx watch server.ts",
     "embed": "tsx src/seed/embed.ts",
+    "colours": "tsx src/seed/colours.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",

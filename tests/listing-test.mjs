@@ -53,6 +53,17 @@ try {
   const l1 = await call("POST", "/listings", T.seller, work);
   check("approved seller create listing -> 201 pending", l1.status === 201 && l1.body.data.status === "pending", JSON.stringify(l1.body).slice(0, 200));
   const id = l1.body.data._id;
+  // browsing by colour
+  const blueGreen = [{ hex: "#2F5D8A", share: 0.5 }, { hex: "#3E7A4B", share: 0.3 }, { hex: "#F4F1EA", share: 0.2 }];
+  const coloured = await call("POST", "/listings", T.seller, { ...work, title: "Blue and green study", palette: blueGreen });
+  check("a palette from the photo gives the work its colour families", coloured.status === 201 && coloured.body.data.colours.join() === "blue,green", JSON.stringify(coloured.body.data?.colours));
+  check("a palette with a bad colour -> 400", (await call("POST", "/listings", T.seller, { ...work, palette: [{ hex: "blue", share: 1 }] })).status === 400);
+  const greys = await call("PATCH", `/listings/${coloured.body.data._id}`, T.seller, { palette: [{ hex: "#222222", share: 0.6 }, { hex: "#EEEEEE", share: 0.4 }] });
+  check("a black and white work is ink", greys.body.data?.colours?.join() === "ink");
+  const blues = (await call("GET", "/listings?colour=blue&limit=48")).body.data.items;
+  check("the collection filters by colour", blues.length > 0 && blues.every((w) => w.colours?.includes("blue")));
+  check("an unknown colour -> 400", (await call("GET", "/listings?colour=plaid")).status === 400);
+  await db.collection("listings").deleteOne({ _id: new ObjectId(coloured.body.data._id) });
 
   check("pending listing hidden from public list", !(await call("GET", `/listings?category=${slug}`)).body.data.items.some((x) => x._id === id));
   check("pending listing 404 for public", (await call("GET", `/listings/${id}`)).status === 404);

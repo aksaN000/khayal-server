@@ -18,6 +18,7 @@ import { escapeRegex } from "../../utils/escapeRegex.js";
 import { getDB } from "../../config/db.js";
 import { accessOf, can } from "../../utils/studio.js";
 import { realOnly } from "../site/model.js";
+import { coloursOf } from "../../utils/colour.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -68,6 +69,7 @@ async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
     };
   }
   if (query.featured === "true") filter.isFeatured = true;
+  if (query.colour) filter.colours = query.colour;
   return filter;
 }
 
@@ -182,6 +184,7 @@ async function createListing(req: Request, res: Response) {
     ...fields,
     ...resolved,
     credit: await creditFor(req.body.credit, sellerId),
+    colours: coloursOf(req.body.palette),
     sellerId,
     seller: {
       id: sellerId,
@@ -219,6 +222,7 @@ async function updateListing(req: Request, res: Response) {
   const { newCategory, categoryId, ...fields } = req.body;
   const changes: Partial<ListingDoc> = { ...fields };
   if ("credit" in req.body) changes.credit = await creditFor(req.body.credit, listing.sellerId);
+  if ("palette" in req.body) changes.colours = coloursOf(req.body.palette);
   const kind = req.body.kind ?? listing.kind;
   if ("kind" in req.body || "editionSize" in req.body) {
     if (kind === "original") Object.assign(changes, { editionSize: null, stock: listing.kind === "original" ? listing.stock : 1 });

@@ -7,6 +7,7 @@ import { takeDemoSnapshot } from "../module/maintenance/demoReset.js";
 import { seedDemoExtras } from "./demoExtras.js";
 import { seedCustomPieces } from "./customPieces.js";
 import { siteMode } from "../module/site/model.js";
+import { coloursOf, type Swatch } from "../utils/colour.js";
 import { applySiteMode } from "../module/site/service.js";
 import type { CategoryDoc, ListingDoc, StudioPermission, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
@@ -40,6 +41,8 @@ type CatalogWork = {
 };
 
 const catalog: CatalogWork[] = JSON.parse(readFileSync(new URL("./catalog.json", import.meta.url), "utf8"));
+// main colours of each library image, read once from the files (see palettes.json)
+const palettes: Record<string, Swatch[]> = JSON.parse(readFileSync(new URL("./palettes.json", import.meta.url), "utf8"));
 const DAY = 24 * 60 * 60 * 1000;
 
 function hash(value: string) {
@@ -243,6 +246,8 @@ async function seed() {
           title: work.title,
           description: describe(work, framed, editionSize, size),
           images: [{ url: work.image, thumb: work.thumb, ...(work.zoom ? { zoom: work.zoom } : {}), width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
+          palette: palettes[work.key] ?? null,
+          colours: coloursOf(palettes[work.key]),
           price: priceFor(work, framed, longSide),
           categoryId: categoryIds.get(work.category)!,
           category: { name: category.name, slug: category.slug },
