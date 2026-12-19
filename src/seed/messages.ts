@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type Db, ObjectId } from "mongodb";
 import type { ConversationDoc, ListingDoc, MessageDoc, MessageWork, UserDoc } from "../types/index.js";
+import { customPieceId } from "./customPieces.js";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -8,7 +9,8 @@ const DAY = 24 * HOUR;
 
 const stableId = (value: string) => new ObjectId(createHash("sha256").update(value).digest("hex").slice(0, 24));
 
-type Line = { from: 0 | 1; text: string; ago: number; work?: boolean };
+// custom: the key of a sample custom piece offered in that message
+type Line = { from: 0 | 1; text: string; ago: number; work?: boolean; custom?: string };
 type SampleThread = { key: string; people: [string, string]; workOf?: 0 | 1; readBy: [boolean, boolean]; lines: Line[] };
 
 const THREADS: SampleThread[] = [
@@ -18,10 +20,30 @@ const THREADS: SampleThread[] = [
     workOf: 1,
     readBy: [false, true],
     lines: [
+      { from: 0, ago: 25 * DAY, text: "Custom piece request\nWhat I would like: Our balcony garden in Dhanmondi, the bougainvillea in the afternoon. My mother looks after it and I would like to give her a painting of it.\nSize: About A4\nBudget: 7,000 taka" },
+      { from: 1, ago: 25 * DAY - 3 * HOUR, text: "What a lovely present. Could you send me two or three photos from the balcony, ideally in the afternoon? A4 in watercolour is 7,500 taka, and it takes me about three weeks." },
+      { from: 0, ago: 24 * DAY, text: "Here are three photos from this afternoon. 7,500 is fine, please go ahead." },
+      { from: 1, ago: 24 * DAY - 2 * HOUR, text: "They are perfect, the light is just right. I will start next week." },
+      { from: 1, ago: 3 * DAY, custom: "nusrat", text: "I made this for you, Nusrat. It is kept for you alone; you can collect it from here." },
       { from: 0, ago: 2 * DAY + 3 * HOUR, work: true, text: "Hello Nadia, I keep coming back to this one. Is the colour on the print as soft as it looks on screen?" },
       { from: 1, ago: 2 * DAY + HOUR, text: "Hello Nusrat, thank you for looking so closely. It is a little warmer on paper. I print on cotton rag, which drinks the colour, and then I add a thin wash by hand at the edges." },
       { from: 0, ago: 2 * DAY + 40 * MINUTE, text: "That sounds lovely. I would like to wait until next month, is that all right?" },
       { from: 1, ago: 5 * HOUR, text: "Of course, there is no hurry at all. If you like, I can send you a photo of it by the window in daylight so you can see the real colour." },
+    ],
+  },
+  {
+    key: "custom-mehjabin",
+    people: ["mehjabin.collector@sample.khayal.art", "demo.nadia@khayal.art"],
+    readBy: [true, true],
+    lines: [
+      { from: 0, ago: 34 * DAY, text: "Custom piece request\nWhat I would like: My grandmother's house in Bogura, with the mango tree in front. The house is gone now; I have three old photos.\nSize: About A4\nBudget: 8,000 taka\nNeeded by: before my mother's birthday, in about five weeks" },
+      { from: 1, ago: 34 * DAY - 4 * HOUR, text: "I would be honoured to paint it. Please send the photos here. A4 in watercolour is 8,500 taka, and I can start this week, so it will be ready well before her birthday." },
+      { from: 0, ago: 33 * DAY, text: "Thank you. These are all we have. 8,500 is fine." },
+      { from: 1, ago: 24 * DAY, text: "I have started. The tree took two tries. The light in your photos is late afternoon, so I am keeping that." },
+      { from: 1, ago: 12 * DAY, custom: "mehjabin", text: "I made this for you, Mehjabin. It is kept for you alone; you can collect it from here." },
+      { from: 0, ago: 11 * DAY, text: "Collected. I cannot believe how close it is to the photos." },
+      { from: 0, ago: 6 * DAY, text: "It arrived today. My mother cried when she saw the tree. Thank you, Nadia." },
+      { from: 1, ago: 6 * DAY - 2 * HOUR, text: "Thank you for trusting me with it. Give her my best wishes for her birthday." },
     ],
   },
   {
@@ -57,6 +79,11 @@ const THREADS: SampleThread[] = [
   },
 ];
 
+async function customWork(db: Db, key: string): Promise<MessageWork | null> {
+  const piece = await db.collection<ListingDoc>("listings").findOne({ _id: customPieceId(key) }, { projection: { title: 1, images: 1, sellerId: 1 } });
+  return piece ? { _id: piece._id, title: piece.title, image: piece.images[0]?.thumb ?? piece.images[0]?.url ?? "", sellerId: piece.sellerId } : null;
+}
+
 export async function seedMessages(db: Db, now: number) {
   const users = db.collection<UserDoc>("user");
   const conversations = db.collection<ConversationDoc & { seed?: boolean; seedParticipants?: ConversationDoc["participants"] }>("conversations");
@@ -81,17 +108,17 @@ export async function seedMessages(db: Db, now: number) {
     }
 
     const conversationId = stableId(`conversation:${thread.key}`);
-    const docs = thread.lines.map((line, index) => ({
+    const docs = await Promise.all(thread.lines.map(async (line, index) => ({
       _id: stableId(`message:${thread.key}:${index}`),
       conversationId,
       seq: index + 1,
       senderId: ids[line.from],
       clientId: `seed-${thread.key}-${index}`,
       text: line.text,
-      work: line.work ? work : null,
+      work: line.custom ? await customWork(db, line.custom) : line.work ? work : null,
       createdAt: new Date(now - line.ago),
       seed: true,
-    }));
+    })));
     const last = docs.at(-1)!;
     const lastSeq = docs.length;
     const readUpTo = (who: 0 | 1) => (thread.readBy[who] ? lastSeq : Math.max(...docs.filter((doc) => doc.senderId.equals(ids[who])).map((doc) => doc.seq), 0));

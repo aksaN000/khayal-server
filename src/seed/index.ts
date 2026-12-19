@@ -5,6 +5,7 @@ import { type Db, ObjectId } from "mongodb";
 import { closeDB, connectDB } from "../config/db.js";
 import { takeDemoSnapshot } from "../module/maintenance/demoReset.js";
 import { seedDemoExtras } from "./demoExtras.js";
+import { seedCustomPieces } from "./customPieces.js";
 import type { CategoryDoc, ListingDoc, StudioPermission, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
@@ -318,6 +319,7 @@ async function seed() {
     }
   }
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
+  console.log(`Seeded ${await seedCustomPieces(db, now)} sample custom pieces.`);
   console.log(`Seeded ${await seedMessages(db, now)} sample conversations.`);
   console.log(`Seeded the demo artist's extras: ${await seedDemoExtras(db)} credited prints.`);
   console.log(`Saved ${await takeDemoSnapshot()} demo items to restore every night.`);
