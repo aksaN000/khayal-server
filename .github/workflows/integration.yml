@@ -1,0 +1,99 @@
+name: Integration tests
+
+# Runs the end-to-end suites against a throwaway database, with this API and the site running side by side.
+# Suites that need Stripe or Gemini run when those keys are added as repository secrets, and are skipped otherwise.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    env:
+      MONGODB_URI: mongodb://localhost:27017
+      DB_NAME: khayal_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: server
+      - uses: actions/checkout@v4
+        with:
+          repository: aksaN000/khayal-client
+          path: client
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Write env files with fresh secrets
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          INTERNAL=$(openssl rand -hex 24)
+          cat > server/.env <<EOF
+          PORT=5000
+          MONGODB_URI=$MONGODB_URI
+          DB_NAME=$DB_NAME
+          CLIENT_URL=http://localhost:3000
+          SERVER_URL=http://localhost:5000
+          CRON_SECRET=$(openssl rand -hex 24)
+          INTERNAL_SECRET=$INTERNAL
+          STRIPE_SECRET_KEY=$STRIPE_SECRET_KEY
+          GEMINI_API_KEY=$GEMINI_API_KEY
+          EOF
+          cat > client/.env.local <<EOF
+          MONGODB_URI=$MONGODB_URI
+          DB_NAME=$DB_NAME
+          BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+          BETTER_AUTH_URL=http://localhost:3000
+          NEXT_PUBLIC_API_URL=http://localhost:5000
+          INTERNAL_SECRET=$INTERNAL
+          ADMIN_EMAIL=ci.admin@example.com
+          ADMIN_PASSWORD=$(openssl rand -hex 12)
+          EOF
+
+      - name: Install
+        run: |
+          npm ci --prefix server
+          npm ci --prefix client
+
+      - name: Seed the database
+        run: |
+          npm run demo-users --prefix client
+          npm run seed --prefix server
+
+      - name: Start the API
+        working-directory: server
+        run: |
+          nohup npx tsx server.ts > ../api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5000/ > /dev/null && exit 0; sleep 1; done
+          cat ../api.log; exit 1
+
+      - name: Build and start the site
+        working-directory: client
+        run: |
+          npm run build
+          nohup npm start > ../site.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/auth/ok > /dev/null && exit 0; sleep 1; done
+          cat ../site.log; exit 1
+
+      - name: Run the suites
+        working-directory: server
+        run: npm test
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          tail -n 80 api.log || true
+          tail -n 80 site.log || true
