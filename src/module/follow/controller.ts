@@ -31,7 +31,8 @@ async function follow(req: Request, res: Response) {
 }
 
 async function unfollow(req: Request, res: Response) {
-  const { id } = await target(req);
+  const id = toObjectId(req.params.userId);
+  if (!id) throw new AppError(400, "Invalid user id");
   await followModel.unfollow(toObjectId(req.user!.id)!, id);
   sendResponse(res, { message: "Unfollowed", data: { following: false } });
 }

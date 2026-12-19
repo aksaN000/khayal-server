@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
 
 const tag = Date.now();
@@ -111,6 +112,11 @@ try {
   check("banned user's comments hidden", !(await call("GET", `/comments?targetType=listing&targetId=${workId}`)).body.data.some((c) => c.text === "Is it framed?"));
 
   check("unfollow -> 200 and count 0", (await call("DELETE", `/follows/${ids.artist}`, T.fan)).status === 200 && (await db.collection("user").findOne({ email: E.artist })).followerCount === 0);
+  // someone suspended (or hidden by Live mode) can still be unfollowed
+  await call("POST", `/follows/${ids.artist}`, T.fan);
+  await db.collection("user").updateOne({ email: E.artist }, { $set: { isBanned: true } });
+  check("a suspended account can be unfollowed", (await call("DELETE", `/follows/${ids.artist}`, T.fan)).status === 200 && !(await db.collection("follows").findOne({ followingId: new ObjectId(ids.artist) })));
+  await db.collection("user").updateOne({ email: E.artist }, { $set: { isBanned: false } });
   // a work's own story, from the posts linked to it
   const linked = await db.collection("posts").aggregate([{ $match: { linkedListingId: { $ne: null }, seed: true } }, { $group: { _id: "$linkedListingId", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 1 }]).toArray();
   if (linked.length) {

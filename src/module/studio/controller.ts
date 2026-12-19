@@ -60,9 +60,9 @@ async function mine(req: Request, res: Response) {
   const studios = await studioModel.studiosOf(me);
   sendResponse(res, {
     message: "Your studios",
-    data: studios.filter((s) => !s.isBanned).map((studio) => {
+    data: studios.map((studio) => {
       const access = accessOf(studio, me)!;
-      return { ...studioCard(studio), owner: access.owner, roleName: access.roleName, permissions: access.permissions };
+      return { ...studioCard(studio), owner: access.owner, roleName: access.roleName, permissions: access.permissions, suspended: Boolean(studio.isBanned) };
     }),
   });
 }
@@ -77,6 +77,7 @@ async function profile(req: Request, res: Response) {
       city: studio.city ?? null,
       coverImage: studio.coverImage ?? null,
       messagesFrom: studio.messagesFrom ?? "everyone",
+      suspended: Boolean(studio.isBanned),
       me: { owner: access.owner, roleName: access.roleName, permissions: access.permissions },
     },
   });
@@ -113,7 +114,7 @@ async function team(req: Request, res: Response) {
           const person = people.get(String(m.userId));
           if (!person) return null;
           const owner = Boolean(studio.ownerId?.equals(m.userId));
-          return { person: personCard(person), roleId: m.roleId ? String(m.roleId) : null, roleName: owner ? "Owner" : (roleName(m.roleId) ?? "No role yet"), owner, joinedAt: m.joinedAt };
+          return { person: personCard(person), roleId: m.roleId ? String(m.roleId) : null, roleName: owner ? "Owner" : (roleName(m.roleId) ?? "No role yet"), owner, joinedAt: m.joinedAt, suspended: Boolean(person.isBanned) };
         })
         .filter(Boolean),
       invites: invites
@@ -128,6 +129,7 @@ async function team(req: Request, res: Response) {
 
 async function addRole(req: Request, res: Response) {
   const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   withinReach(access, req.body.permissions ?? []);
   const roles = studio.roles ?? [];
   if (roles.length >= MAX_ROLES) throw new AppError(400, `A studio can have up to ${MAX_ROLES} roles`);
@@ -139,6 +141,7 @@ async function addRole(req: Request, res: Response) {
 
 async function updateRole(req: Request, res: Response) {
   const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   const roleId = roleOf(studio, req.params.roleId as string)!;
   if (!access.owner && roleOfMember(studio, meOf(req))?.equals(roleId)) throw new AppError(403, "Ask the owner to change the role you hold");
   withinReach(access, [...rightsOf(studio, roleId), ...(req.body.permissions ?? [])]);
@@ -153,6 +156,7 @@ async function updateRole(req: Request, res: Response) {
 
 async function deleteRole(req: Request, res: Response) {
   const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   const roleId = roleOf(studio, req.params.roleId as string)!;
   if (!access.owner && roleOfMember(studio, meOf(req))?.equals(roleId)) throw new AppError(403, "Ask the owner to change the role you hold");
   withinReach(access, rightsOf(studio, roleId));
@@ -185,15 +189,17 @@ async function invite(req: Request, res: Response) {
   }
   if ((await blockedBetween(meOf(req), userId)) || (await blockedBetween(studio._id, userId))) throw new AppError(403, "You cannot invite this person");
   const doc = await studioModel.addInvite(studio._id, userId, roleId, meOf(req));
-  await notificationModel.notify(userId, "studio_invite", `${req.user!.name} invited you to join ${studio.name}.`, "/dashboard/invites");
+  await notificationModel.notify(userId, "studio_invite", `${req.user!.name} invited you to join ${studio.name}.`, "/dashboard/studios");
   sendResponse(res, { statusCode: 201, message: `Invitation sent to ${full.name}`, data: { _id: String(doc._id) } });
 }
 
 async function cancelInvite(req: Request, res: Response) {
-  const { studio } = await loadStudio(req, "team");
+  const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   const inviteId = toObjectId(req.params.inviteId);
   const found = inviteId ? await studioModel.findInvite(inviteId) : null;
   if (!found || !found.studioId.equals(studio._id)) throw new AppError(404, "This invitation could not be found");
+  withinReach(access, rightsOf(studio, found.roleId));
   await studioModel.removeInvite(found._id);
   sendResponse(res, { message: "Invitation withdrawn" });
 }
@@ -222,10 +228,14 @@ async function answer(req: Request, accept: boolean) {
   const studio = await studioModel.findStudio(found.studioId);
   await studioModel.removeInvite(found._id);
   if (!studio || studio.isBanned) throw new AppError(404, "This studio is no longer on Khayal");
-  // an invitation counts only while the person who sent it can still bring people in
-  if (accept && !can(accessOf(studio, found.invitedBy), "team")) throw new AppError(410, "This invitation is no longer valid. Ask the studio to invite you again.");
   if (accept) {
     const roleId = studio.roles?.some((r) => found.roleId && r._id.equals(found.roleId)) ? found.roleId : null;
+    // an invitation counts only while the person who sent it can still bring people in with that role
+    const inviter = accessOf(studio, found.invitedBy);
+    const fits = inviter && can(inviter, "team") && (inviter.owner || rightsOf(studio, roleId).every((p) => inviter.permissions.includes(p)));
+    if (!fits) throw new AppError(410, "This invitation is no longer valid. Ask the studio to invite you again.");
+    if ((studio.members ?? []).length >= MAX_MEMBERS) throw new AppError(409, `${studio.name} already has ${MAX_MEMBERS} people`);
+    if ((await blockedBetween(meOf(req), studio._id)) || (await blockedBetween(meOf(req), found.invitedBy))) throw new AppError(403, "You cannot join this studio");
     await studioModel.addMember(studio._id, meOf(req), roleId);
     await notificationModel.notify(found.invitedBy, "studio_joined", `${req.user!.name} joined ${studio.name}.`, `/dashboard/studio/${studio._id}/team`);
   }
@@ -253,6 +263,7 @@ function targetMember(req: Request, studio: UserDoc, access: Access) {
 
 async function setRole(req: Request, res: Response) {
   const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   const userId = targetMember(req, studio, access);
   const roleId = roleOf(studio, req.body.roleId);
   withinReach(access, rightsOf(studio, roleId));
@@ -262,6 +273,7 @@ async function setRole(req: Request, res: Response) {
 
 async function removeMember(req: Request, res: Response) {
   const { studio, access } = await loadStudio(req, "team");
+  await notSample(req);
   const userId = targetMember(req, studio, access);
   await Promise.all([studioModel.removeMember(studio._id, userId), studioModel.removeInvitesSentBy(studio._id, userId)]);
   await notificationModel.notify(userId, "studio_removed", `You are no longer part of ${studio.name}.`, "/dashboard");
@@ -282,7 +294,10 @@ async function transfer(req: Request, res: Response) {
   const userId = toObjectId(req.body.userId)!;
   const member = (studio.members ?? []).find((m) => m.userId.equals(userId));
   if (!member || userId.equals(meOf(req))) throw new AppError(400, "Choose someone who is already part of the studio");
-  let keep = (studio.roles ?? []).find((r) => r.permissions.includes("team"))?._id;
+  const next = await userModel.findById(userId);
+  if (!next || next.isBanned) throw new AppError(409, "This person's account is suspended, so they cannot look after the studio");
+  // the old owner keeps every right: a role that has them all, or a new Partner role
+  let keep = (studio.roles ?? []).find((r) => STUDIO_PERMISSIONS.every((p) => r.permissions.includes(p)))?._id;
   if (!keep) {
     keep = new ObjectId();
     await studioModel.setRoles(studio._id, [...(studio.roles ?? []), { _id: keep, name: "Partner", permissions: [...STUDIO_PERMISSIONS], showOnPage: true }]);

@@ -5,8 +5,10 @@ import type { SellerApplicationDoc, UserDoc } from "../../types/index.js";
 const applications = () => getDB().collection<SellerApplicationDoc>("sellerApplications");
 const users = () => getDB().collection<UserDoc>("user");
 
-function latestFor(userId: ObjectId) {
-  return applications().findOne({ userId }, { sort: { createdAt: -1 } });
+// the latest application, or the latest of one kind: verification, a shop under the person's name, or a studio
+function latestFor(userId: ObjectId, type?: SellerApplicationDoc["type"], studio = false) {
+  const kind = !type ? {} : type === "verify" ? { type } : { type, businessName: studio ? { $ne: null } : null };
+  return applications().findOne({ userId, ...kind }, { sort: { createdAt: -1 } });
 }
 
 async function create(doc: Omit<SellerApplicationDoc, "_id">) {

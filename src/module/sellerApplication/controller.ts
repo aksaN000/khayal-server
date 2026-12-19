@@ -25,7 +25,7 @@ async function apply(req: Request, res: Response) {
   const studio = type === "shop" && req.body.sellAs === "studio";
   if (!studio && !makesArt(user)) throw new AppError(403, "Switch on \"I make art\" in your profile first. Verification and selling under your own name are for artists; anyone can open a studio from Dashboard > Studios.");
   if (type === "shop" && !studio && hasShop(user)) throw new AppError(409, "You already offer work under your own name");
-  const latest = await applicationModel.latestFor(userId);
+  const latest = await applicationModel.latestFor(userId, type, studio);
   if (latest?.status === "pending") throw new AppError(409, "Your application is already waiting for review");
   if (!verified && (!req.body.nidOrDocument || req.body.authorshipProof.length < 2)) {
     throw new AppError(400, "Add a photo of your ID and at least 2 photos of your work in progress");
@@ -47,7 +47,7 @@ async function apply(req: Request, res: Response) {
     createdAt: new Date(),
   });
   if (type === "shop" && !studio && user.role === "seller") await applicationModel.updateUser(userId, { sellerStatus: "pending" });
-  if (!user.makesArt) await applicationModel.updateUser(userId, { makesArt: true });
+  if (!studio && !user.makesArt) await applicationModel.updateUser(userId, { makesArt: true });
   const when = "We usually reply within two days.";
   sendResponse(res, { statusCode: 201, message: type === "verify" ? `Your verification request was sent. ${when}` : studio ? `Your application to open ${req.body.businessName} was sent. ${when}` : `Your shop application was sent. ${when}`, data });
 }
@@ -86,9 +86,9 @@ async function review(req: Request, res: Response) {
   let studioId: string | null = null;
   const label = shop ? (application.businessName ?? application.applicant.name) : application.applicant.name;
   if (approve) {
+    // a studio can be opened by someone who does not make art themselves, so only the artist paths give the tick
     await applicationModel.updateUser(application.userId, {
-      artistVerified: true,
-      makesArt: true,
+      ...(opensStudio ? {} : { artistVerified: true, makesArt: true }),
       bio: user?.bio ?? application.businessDescription,
       portfolioUrl: application.portfolioUrl ?? user?.portfolioUrl ?? null,
       ...(shop && !opensStudio ? { role: "seller" as const, sellerStatus: "approved" as const, businessDescription: application.businessDescription } : {}),

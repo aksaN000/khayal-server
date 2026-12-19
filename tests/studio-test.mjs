@@ -115,15 +115,30 @@ try {
   const follows = await db.collection("notifications").find({ type: "follow_new", userId: { $in: [new ObjectId(id.owner), new ObjectId(id.b), new ObjectId(studioId)] } }).toArray();
   check("a new follower reaches people with the posts right, not the studio account", follows.some((n) => String(n.userId) === id.owner) && follows.some((n) => String(n.userId) === id.b) && !follows.some((n) => String(n.userId) === studioId));
 
+  // shared demo accounts cannot change any studio's team
+  const demoOwner = await token("demo.artist@khayal.art", "Artist123");
+  const demoStudio = (await call("GET", "/studios/mine", demoOwner)).body.data?.find((x) => x.owner);
+  const rongTeam = demoStudio ? (await call("GET", `/studios/${demoStudio._id}/team`, demoOwner)).body.data : null;
+  const someone = rongTeam?.members.find((m) => !m.owner);
+  if (someone) check("a demo owner cannot remove a member -> 403", (await call("DELETE", `/studios/${demoStudio._id}/members/${someone.person._id}`, demoOwner)).status === 403);
+  if (rongTeam?.roles[0]) check("nor rename a role -> 403", (await call("PATCH", `/studios/${demoStudio._id}/roles/${rongTeam.roles[0]._id}`, demoOwner, { name: "Visitor" })).status === 403);
+  // the invite search tells studios from people who sell under a shop name
+  check("studios are marked in person cards", (await call("GET", `/users/directory?type=everyone&q=${encodeURIComponent(studioName)}`, T.owner)).body.data.items.some((p) => p.isStudio === true));
+
   // leaving, removing, handing over
   check("the owner cannot leave", (await call("POST", `/studios/${studioId}/leave`, T.owner)).status === 400);
   const erase = await fetch(`${API}/users/${id.owner}/erase`, { method: "POST", headers: { "x-internal-secret": env.INTERNAL_SECRET } }).then(async (r) => ({ status: r.status, body: await r.json() }));
   check("the owner cannot close their account while owning a studio", erase.status === 409 && /Hand the studio over/.test(erase.body.message), JSON.stringify(erase.body));
   const inviteC = await call("POST", `/studios/${studioId}/invites`, T.owner, { userId: id.c });
   check("decline an invitation", (await call("POST", `/studios/invites/${inviteC.body.data._id}/decline`, T.c)).status === 200 && (await call("GET", "/studios/invites/mine", T.c)).body.data.length === 0);
+  // never to someone who cannot sign in
+  await db.collection("user").updateOne({ _id: new ObjectId(id.b) }, { $set: { isBanned: true } });
+  check("not to a suspended member -> 409", (await call("POST", `/studios/${studioId}/transfer`, T.owner, { userId: id.b })).status === 409);
+  check("the team list marks them suspended", (await call("GET", `/studios/${studioId}/team`, T.owner)).body.data.members.find((m) => m.person._id === id.b)?.suspended === true);
+  await db.collection("user").updateOne({ _id: new ObjectId(id.b) }, { $set: { isBanned: false } });
   check("hand over to a member", (await call("POST", `/studios/${studioId}/transfer`, T.owner, { userId: id.b })).status === 200);
   const after = await db.collection("user").findOne({ _id: new ObjectId(studioId) });
-  check("new owner, old owner keeps a role with team rights", String(after.ownerId) === id.b && after.roles.find((r) => String(r._id) === String(after.members.find((m) => String(m.userId) === id.owner).roleId))?.permissions.includes("team"));
+  check("new owner, old owner keeps a role with every right", String(after.ownerId) === id.b && after.roles.find((r) => String(r._id) === String(after.members.find((m) => String(m.userId) === id.owner).roleId))?.permissions.length === 7);
   check("the old owner can now leave", (await call("POST", `/studios/${studioId}/leave`, T.owner)).status === 200);
   check("after leaving, no access", (await as(studioId, "GET", "/listings/mine", T.owner)).status === 403);
   check("the studio account cannot sign in", !(await db.collection("account").findOne({ userId: new ObjectId(studioId) })));
