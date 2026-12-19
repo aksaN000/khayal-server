@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import type { Filter } from "mongodb";
 import type { ApplicationType, SellerApplicationDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
-import { hasShop, isVerifiedArtist } from "../../utils/artist.js";
+import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { notificationModel } from "../notification/model.js";
@@ -20,6 +20,7 @@ async function apply(req: Request, res: Response) {
   const type: ApplicationType = req.body.type;
   if (type === "verify" && verified) throw new AppError(409, "You are already a verified artist");
   const studio = type === "shop" && req.body.sellAs === "studio";
+  if (!studio && !makesArt(user)) throw new AppError(403, "Switch on \"I make art\" in your profile first. Verification and selling under your own name are for artists; anyone can open a studio from Dashboard > Studios.");
   if (type === "shop" && !studio && hasShop(user)) throw new AppError(409, "You already offer work under your own name");
   const latest = await applicationModel.latestFor(userId);
   if (latest?.status === "pending") throw new AppError(409, "Your application is already waiting for review");
