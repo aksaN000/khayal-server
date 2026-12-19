@@ -75,6 +75,12 @@ export type UserDoc = {
   commentsFrom?: CommentsFrom;
   messagesFrom?: CommentsFrom;
   showCity?: boolean;
+  // more privacy choices; every one defaults to the open behaviour when unset
+  readReceipts?: boolean;
+  reviewsAs?: "name" | "city";
+  invitesFrom?: CommentsFrom;
+  showStudios?: boolean;
+  noIndex?: boolean;
   personalize?: boolean;
   notify?: Partial<Record<NotifyPref, boolean>>;
   blocked?: ObjectId[];

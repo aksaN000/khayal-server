@@ -99,7 +99,7 @@ async function updateSettings(req: Request, res: Response) {
   if (!user) throw new AppError(404, "Your account was not found");
   let removed = 0;
   if (rest.hidden && !current.hidden) removed = await followModel.removeAllFor(id);
-  if (rest.hidden !== undefined || rest.showCity !== undefined) await userModel.syncCommunity(user);
+  if (rest.hidden !== undefined || rest.showCity !== undefined || rest.reviewsAs !== undefined) await userModel.syncCommunity(user);
   const fresh = removed ? await userModel.findById(id) : user;
   sendResponse(res, { message: removed ? `Settings saved. ${removed} follow connection${removed === 1 ? " was" : "s were"} removed.` : "Settings saved", data: fresh });
 }
@@ -179,7 +179,7 @@ async function getPublicProfile(req: Request, res: Response) {
   const artist = makesArt(user);
   const shop = hasShop(user);
   const following = req.user ? await userModel.isFollowing(toObjectId(req.user.id)!, id) : false;
-  const studios = (await studioModel.studiosOf(id))
+  const studios = (user.showStudios === false && !isYou ? [] : await studioModel.studiosOf(id))
     .filter((studio) => !studio.isBanned)
     .map((studio) => {
       const owner = Boolean(studio.ownerId?.equals(id));
@@ -201,6 +201,7 @@ async function getPublicProfile(req: Request, res: Response) {
       makesArt: artist,
       hasShop: shop,
       hasStudio: hasStudio(user),
+      noIndex: Boolean(user.noIndex),
       studios,
       businessName: shop ? (user.businessName ?? null) : null,
       portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,

@@ -34,6 +34,12 @@ function syncSellerSnapshot(user: UserDoc) {
   );
 }
 
+// How a person's name appears on reviews they write: their name, or "A collector in Dhaka".
+export function reviewerShown(user: Pick<UserDoc, "name" | "image" | "city" | "reviewsAs">) {
+  if (user.reviewsAs === "city") return { name: user.city ? `A collector in ${user.city}` : "A collector", image: null };
+  return { name: user.name, image: user.image ?? null };
+}
+
 async function syncCommunity(user: UserDoc) {
   const banned = Boolean(user.isBanned);
   const hidden = Boolean(user.hidden);
@@ -46,6 +52,7 @@ async function syncCommunity(user: UserDoc) {
   const self = identityOf(user, "self");
   const studio = identityOf(user, "studio");
   await Promise.all([
+    getDB().collection("reviews").updateMany({ reviewerId: user._id }, { $set: { reviewer: reviewerShown(user) } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned, authorHidden: hidden } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned, authorHidden: hidden } }),
     getDB()

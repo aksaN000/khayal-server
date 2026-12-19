@@ -9,7 +9,11 @@ import { orderModel } from "../order/model.js";
 import { reviewModel } from "./model.js";
 import { reviewListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { reviewerShown } from "../user/model.js";
 import { accessOf } from "../../utils/studio.js";
+
+// Public pages never carry the reviewer's account id, so a review signed "A collector in Dhaka" stays that way.
+const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) => review;
 
 const meta = (page: number, limit: number, total: number) => ({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
 
@@ -23,13 +27,14 @@ async function createReview(req: Request, res: Response) {
   if (seller?.kind === "studio" && accessOf(seller, order.buyerId)) throw new AppError(409, "You are part of this studio now, so you cannot review it");
 
   const reviewer = await orderModel.findUser(order.buyerId);
+  const shown = reviewer ? reviewerShown(reviewer) : { name: req.user!.name, image: null };
   const now = new Date();
   let data: ReviewDoc;
   try {
     data = await reviewModel.insert({
       orderId,
       reviewerId: order.buyerId,
-      reviewer: { name: reviewer?.name ?? req.user!.name, image: reviewer?.image ?? null },
+      reviewer: shown,
       sellerId: order.sellerId,
       listingId: order.listingId,
       listing: { title: order.listing.title, image: order.listing.image },
@@ -61,11 +66,11 @@ async function getForArtist(req: Request, res: Response) {
   const filter: Filter<ReviewDoc> = { sellerId, isHidden: { $ne: true } };
   if (query.rating) filter.rating = query.rating;
   const [{ items, total }, summary] = await Promise.all([reviewModel.findMany(filter, (query.page - 1) * query.limit, query.limit), reviewModel.summary(sellerId)]);
-  sendResponse(res, { message: "Reviews retrieved", data: { items, summary, meta: meta(query.page, query.limit, total) } });
+  sendResponse(res, { message: "Reviews retrieved", data: { items: items.map(publicReview), summary, meta: meta(query.page, query.limit, total) } });
 }
 
 async function getRecent(_req: Request, res: Response) {
-  sendResponse(res, { message: "Recent reviews retrieved", data: await reviewModel.recentPublic(6) });
+  sendResponse(res, { message: "Recent reviews retrieved", data: (await reviewModel.recentPublic(6)).map(publicReview) });
 }
 
 async function getAll(req: Request, res: Response) {

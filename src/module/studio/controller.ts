@@ -150,6 +150,11 @@ async function invite(req: Request, res: Response) {
   if ((studio.members ?? []).some((m) => m.userId.equals(userId))) throw new AppError(409, `${full.name} is already part of ${studio.name}`);
   if ((studio.members ?? []).length >= MAX_MEMBERS) throw new AppError(400, `A studio can have up to ${MAX_MEMBERS} people`);
   if (await studioModel.inviteFor(studio._id, userId)) throw new AppError(409, `${full.name} has already been invited`);
+  const rule = full.invitesFrom ?? "everyone";
+  if (rule === "nobody") throw new AppError(403, `${full.name} is not taking studio invitations`);
+  if (rule === "following" && !(await userModel.isFollowing(userId, meOf(req))) && !(await userModel.isFollowing(userId, studio._id))) {
+    throw new AppError(403, `${full.name} only takes studio invitations from people and studios they follow`);
+  }
   if ((await blockedBetween(meOf(req), userId)) || (await blockedBetween(studio._id, userId))) throw new AppError(403, "You cannot invite this person");
   const doc = await studioModel.addInvite(studio._id, userId, roleId, meOf(req));
   await notificationModel.notify(userId, "studio_invite", `${req.user!.name} invited you to join ${studio.name}.`, "/dashboard/invites");

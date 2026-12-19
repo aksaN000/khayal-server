@@ -175,7 +175,8 @@ async function thread(req: Request, res: Response) {
       canReply: why === null,
       reason: why,
       blockedByYou: blockedByMe(me, otherOf(conversation, me._id).userId),
-      theirReadSeq: otherOf(conversation, me._id).lastReadSeq,
+      // "Seen" works both ways: if either side turned read receipts off, neither sees them
+      theirReadSeq: actor.person.readReceipts === false || other?.readReceipts === false ? 0 : otherOf(conversation, me._id).lastReadSeq,
       hasMore: query.after === undefined && rows.length === PAGE && rows[0].seq > 1,
       messages: rows.map((row) => view(row, me._id, actor.person._id)),
     },

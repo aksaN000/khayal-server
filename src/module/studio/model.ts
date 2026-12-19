@@ -54,7 +54,7 @@ function updateProfile(id: ObjectId, set: Partial<UserDoc>) {
 }
 
 function people(ids: ObjectId[]) {
-  return users().find({ _id: { $in: ids } }, { projection: { ...CARD_FIELDS, email: 1, isBanned: 1, hidden: 1 } }).toArray();
+  return users().find({ _id: { $in: ids } }, { projection: { ...CARD_FIELDS, email: 1, isBanned: 1, hidden: 1, showStudios: 1 } }).toArray();
 }
 
 function setRoles(id: ObjectId, roles: StudioRole[]) {

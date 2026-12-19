@@ -24,7 +24,7 @@ async function getArtist(req: Request, res: Response) {
   if (!studio) return sendResponse(res, { message: "Artist retrieved", data: { ...data, kind: "person", team: [] } });
   const shown = new Set((studio.roles ?? []).filter((role) => role.showOnPage).map((role) => String(role._id)));
   const members = (studio.members ?? []).filter((m) => studio.ownerId?.equals(m.userId) || (m.roleId && shown.has(String(m.roleId))));
-  const people = new Map((await studioModel.people(members.map((m) => m.userId))).filter((p) => !p.isBanned && !p.hidden).map((p) => [String(p._id), p]));
+  const people = new Map((await studioModel.people(members.map((m) => m.userId))).filter((p) => !p.isBanned && !p.hidden && (p.showStudios !== false || studio.ownerId?.equals(p._id))).map((p) => [String(p._id), p]));
   const team = members
     .map((m) => {
       const person = people.get(String(m.userId));

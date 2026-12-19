@@ -58,6 +58,11 @@ export const settingsSchema = z
     commentsFrom: z.enum(COMMENTS_FROM, { error: "Choose who can comment" }).optional(),
     messagesFrom: z.enum(COMMENTS_FROM, { error: "Choose who can message you" }).optional(),
     showCity: z.boolean().optional(),
+    readReceipts: z.boolean().optional(),
+    reviewsAs: z.enum(["name", "city"], { error: "Choose how your reviews are signed" }).optional(),
+    invitesFrom: z.enum(COMMENTS_FROM, { error: "Choose who can invite you to a studio" }).optional(),
+    showStudios: z.boolean().optional(),
+    noIndex: z.boolean().optional(),
     personalize: z.boolean().optional(),
     notify: z.partialRecord(z.enum(NOTIFY_PREFS), z.boolean()).optional(),
   })

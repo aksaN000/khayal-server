@@ -6,6 +6,7 @@ const users = () => getDB().collection<UserDoc>("user");
 
 const PUBLIC_FIELDS = {
   kind: 1,
+  noIndex: 1,
   name: 1,
   image: 1,
   coverImage: 1,
