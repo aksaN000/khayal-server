@@ -75,7 +75,18 @@ try {
   check("missing id -> 404", (await call("GET", `/listings/${new ObjectId()}`)).status === 404);
   check("seller cannot review own work -> 403", (await call("PATCH", `/listings/${id}/review`, T.seller, { decision: "approve" })).status === 403);
   check("reject without reason -> 400", (await call("PATCH", `/listings/${id}/review`, T.admin, { decision: "reject" })).status === 400);
+  check("a work waiting for review cannot be the work of the week -> 409", (await call("PATCH", `/listings/${id}/week`, T.admin)).status === 409);
   check("admin approve -> 200", (await call("PATCH", `/listings/${id}/review`, T.admin, { decision: "approve" })).body?.data?.status === "approved");
+
+  // the work of the week, chosen by the team (the current pick is put back afterwards)
+  const before = await db.collection("meta").findOne({ _id: "work-of-the-week" });
+  check("only admins choose the work of the week -> 403", (await call("PATCH", `/listings/${id}/week`, T.seller)).status === 403);
+  const weekly = await call("PATCH", `/listings/${id}/week`, T.admin);
+  check("admin chooses the work of the week, and it is featured too", weekly.status === 200 && weekly.body.data.isFeatured === true, JSON.stringify(weekly.body).slice(0, 160));
+  const shown = (await call("GET", "/listings/week")).body.data;
+  check("the home page gets the chosen work", shown?.chosen === true && shown.work._id === id);
+  if (before) await db.collection("meta").replaceOne({ _id: "work-of-the-week" }, before);
+  else await db.collection("meta").deleteOne({ _id: "work-of-the-week" });
 
   const pub = await call("GET", `/listings?category=${slug}`);
   check("approved listing in public list", pub.body.data.items.some((x) => x._id === id) && pub.body.data.meta.total === 1);

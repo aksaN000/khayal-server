@@ -326,6 +326,9 @@ async function seed() {
       );
     }
   }
+  // the Murshidabad darbar opens the home page until the team chooses another work
+  const week = await db.collection<{ _id: string }>("meta").updateOne({ _id: "work-of-the-week" }, { $setOnInsert: { listingId: stableId("listing:met-781858"), at: new Date(now) } }, { upsert: true });
+  if (week.upsertedCount) console.log("Set the work of the week.");
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
   console.log(`Seeded ${await seedCustomPieces(db, now)} sample custom pieces.`);
   console.log(`Seeded ${await seedCollections(db, now)} sample collections.`);

@@ -96,6 +96,32 @@ async function getSpectrum(_req: Request, res: Response) {
   sendResponse(res, { message: "Colour field retrieved", data });
 }
 
+const PUBLIC_WORK = { status: "approved", "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>;
+
+// The team's pick while it is still on view; otherwise the most viewed featured work, then the newest.
+async function getWorkOfTheWeek(_req: Request, res: Response) {
+  const pick = await listingModel.weekPick();
+  const chosen = pick ? (await listingModel.findMany({ ...PUBLIC_WORK, _id: pick }, { _id: 1 }, 0, 1)).items[0] : undefined;
+  const work =
+    chosen ??
+    (await listingModel.findMany({ ...PUBLIC_WORK, isFeatured: true }, SORT_MAP.popular, 0, 1)).items[0] ??
+    (await listingModel.findMany(PUBLIC_WORK, SORT_MAP.newest, 0, 1)).items[0] ??
+    null;
+  sendResponse(res, { message: "Work of the week", data: work ? { work, chosen: Boolean(chosen) } : null });
+}
+
+async function setWorkOfTheWeek(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid listing id");
+  const listing = await listingModel.findById(id);
+  if (!listing) throw new AppError(404, "This work could not be found");
+  if (listing.status !== "approved" || listing.customFor) throw new AppError(409, "Only a live work on public view can be the work of the week");
+  await listingModel.setWeekPick(id);
+  // the work of the week is shown among the featured works too
+  const data = listing.isFeatured ? listing : await listingModel.update(id, { isFeatured: true });
+  sendResponse(res, { message: "This is now the work of the week", data });
+}
+
 async function getMyListings(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
   const base: Filter<ListingDoc> = { sellerId: toObjectId(req.user!.id)! };
@@ -328,6 +354,8 @@ export const listingController = { recordView,
   getCredits,
   getSimilar,
   getSpectrum,
+  getWorkOfTheWeek,
+  setWorkOfTheWeek,
   createListing,
   updateListing,
   deleteListing,

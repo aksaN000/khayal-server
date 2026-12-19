@@ -12,6 +12,7 @@ const router = Router();
 router.get("/", listingController.getListings);
 router.get("/credits", listingController.getCredits);
 router.get("/spectrum", listingController.getSpectrum);
+router.get("/week", listingController.getWorkOfTheWeek);
 router.get("/mine", verifyToken, actAs("works"), verifySeller, listingController.getMyListings);
 router.get("/admin/all", verifyToken, verifyAdmin, listingController.getAllForAdmin);
 router.get("/:id/similar", listingController.getSimilar);
@@ -21,6 +22,7 @@ router.post("/", verifyToken, actAs("works"), verifySeller, validateRequest(crea
 router.patch("/:id", verifyToken, actAs("works"), verifySeller, validateRequest(updateListingSchema), listingController.updateListing);
 router.delete("/:id", verifyToken, actAs("works"), listingController.deleteListing);
 router.patch("/:id/review", verifyToken, verifyAdmin, validateRequest(reviewListingSchema), listingController.reviewListing);
+router.patch("/:id/week", verifyToken, verifyAdmin, listingController.setWorkOfTheWeek);
 router.patch("/:id/feature", verifyToken, verifyAdmin, validateRequest(featureListingSchema), listingController.featureListing);
 
 export const listingRoutes = router;

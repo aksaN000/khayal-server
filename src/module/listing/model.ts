@@ -27,6 +27,18 @@ function findSpectrum(filter: Filter<ListingDoc>) {
     .toArray();
 }
 
+// the work the team chose for the home page, kept with the other site settings
+const WEEK = "work-of-the-week";
+const meta = () => getDB().collection<{ _id: string; listingId: ObjectId; at: Date }>("meta");
+
+async function weekPick() {
+  return (await meta().findOne({ _id: WEEK }))?.listingId ?? null;
+}
+
+function setWeekPick(listingId: ObjectId) {
+  return meta().updateOne({ _id: WEEK }, { $set: { listingId, at: new Date() } }, { upsert: true });
+}
+
 async function insert(doc: Omit<ListingDoc, "_id">) {
   const result = await listings().insertOne(doc as ListingDoc);
   return { ...doc, _id: result.insertedId };
@@ -78,4 +90,4 @@ function hasActiveHold(id: ObjectId) {
   return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
 }
 
-export const listingModel = { hasActiveHold, findMany, findSpectrum, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
