@@ -28,7 +28,7 @@ try {
   // visitors share the demo accounts, so their conversations go back to the sample each day
   const demo = await token("demo.user@khayal.art", "Viewer123");
   const demoUser = await db.collection("user").findOne({ email: "demo.user@khayal.art" });
-  const nadia = await db.collection("user").findOne({ email: "nadia.artist@sample.khayal.art" });
+  const nadia = await db.collection("user").findOne({ email: "demo.nadia@khayal.art" });
   const tanvir = await db.collection("user").findOne({ email: "tanvir.artist@sample.khayal.art" });
   const sample = await db.collection("conversations").findOne({ seed: true, "participants.userId": { $all: [demoUser._id, nadia._id] } });
   check("sample conversation starts with 1 unread for the demo explorer", (await call("GET", "/messages/unread", demo)).body.data.count >= 1);

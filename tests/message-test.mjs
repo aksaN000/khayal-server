@@ -93,13 +93,13 @@ try {
   // the shared demo accounts only talk to the sample artists
   const demo = await token("demo.user@khayal.art", "Viewer123");
   const demoArtist = await db.collection("user").findOne({ email: "demo.artist@khayal.art" });
-  const nadia = await db.collection("user").findOne({ email: "nadia.artist@sample.khayal.art" });
-  if (demo && demoArtist && nadia) {
+  const rokeya = await db.collection("user").findOne({ email: "rokeya.artist@sample.khayal.art" });
+  if (demo && demoArtist && rokeya) {
     const out = await call("POST", `/messages/with/${id.a}`, demo, { text: "Hi", clientId: cid() });
     check("demo account cannot write to real people", out.status === 403 && /sample artists/.test(out.body.message));
     const inbound = await call("POST", `/messages/with/${demoArtist._id}`, T.a, { text: "Hi", clientId: cid() });
     check("real people cannot write to a demo account", inbound.status === 403 && /shared demo account/.test(inbound.body.message));
-    check("demo account can write to a sample artist", (await call("GET", `/messages/with/${nadia._id}`, demo)).body.data?.canMessage === true);
+    check("demo account can write to a sample artist", (await call("GET", `/messages/with/${rokeya._id}`, demo)).body.data?.canMessage === true);
   } else check("demo accounts exist in the dev database", false, "run npm run demo-users and npm run seed");
 
   // export and closing

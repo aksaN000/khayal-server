@@ -60,6 +60,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
   },
   {
     key: "nadia",
+    ownerEmail: "demo.nadia@khayal.art",
     name: "Nadia Rahman",
     ownerName: "Nadia Rahman",
     businessName: null,

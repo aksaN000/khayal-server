@@ -14,7 +14,7 @@ type SampleThread = { key: string; people: [string, string]; workOf?: 0 | 1; rea
 const THREADS: SampleThread[] = [
   {
     key: "demo-nadia",
-    people: ["demo.user@khayal.art", "nadia.artist@sample.khayal.art"],
+    people: ["demo.user@khayal.art", "demo.nadia@khayal.art"],
     workOf: 1,
     readBy: [false, true],
     lines: [

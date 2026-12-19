@@ -328,7 +328,7 @@ export async function seedArtists(db: Db, now: number) {
     nodi: "nodi.studio@sample.khayal.art",
     shilpa: "shilpa.studio@sample.khayal.art",
     alo: "alo.studio@sample.khayal.art",
-    nadia: "nadia.artist@sample.khayal.art",
+    nadia: "demo.nadia@khayal.art",
     shuvo: "shuvo.collector@sample.khayal.art",
     mitu: "mitu.applicant@sample.khayal.art",
     arif: "arif.applicant@sample.khayal.art",

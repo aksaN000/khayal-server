@@ -95,13 +95,15 @@ async function seed() {
     const created = { $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 } };
 
     if (!studio.businessName) {
+      const email = studio.ownerEmail ?? `${studio.key}.artist@sample.khayal.art`;
+      const personId = (await users.findOne({ email }, { projection: { _id: 1 } }))?._id ?? stableStudioId;
       await users.updateOne(
-        { _id: stableStudioId },
+        { _id: personId },
         {
           $set: {
             kind: "person" as const,
             name: studio.ownerName ?? studio.name,
-            email: `${studio.key}.artist@sample.khayal.art`,
+            email,
             image,
             role: "seller" as const,
             sellerStatus: "approved" as const,
@@ -120,7 +122,7 @@ async function seed() {
         },
         { upsert: true },
       );
-      studioDocs.set(studio.key, { studio, id: stableStudioId, image });
+      studioDocs.set(studio.key, { studio, id: personId, image });
       continue;
     }
 
