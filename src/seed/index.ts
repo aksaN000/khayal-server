@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ObjectId } from "mongodb";
 import { closeDB, connectDB } from "../config/db.js";
-import type { CategoryDoc, ListingDoc, UserDoc } from "../types/index.js";
+import type { CategoryDoc, ListingDoc, StudioPermission, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
 import { seedArtists } from "./artists.js";
@@ -89,41 +89,97 @@ async function seed() {
 
   const studioDocs = new Map<string, { studio: SeedStudio; id: ObjectId; image: string | null }>();
   for (const studio of SEED_STUDIOS) {
-    const demoOwner = studio.ownerEmail ? await users.findOne({ email: studio.ownerEmail }) : null;
     const stableStudioId = stableId(`studio:${studio.key}`);
-    const id = demoOwner?._id ?? stableStudioId;
     const firstWork = catalog.find((work) => studio.categories.includes(work.category));
     const image = firstWork?.thumb ?? null;
-    const studioFields = {
-      image: demoOwner?.image ?? image,
-      coverImage: studio.businessName ? (firstWork?.image ?? null) : null,
-      role: "seller" as const,
-      sellerStatus: "approved" as const,
-      businessName: studio.businessName,
-      businessDescription: studio.businessName ? studio.bio : null,
-      artistVerified: true,
-      makesArt: true,
-      profileCover: studio.businessName ? null : (firstWork?.image ?? null),
-      bio: studio.ownerBio ?? studio.bio,
-      city: studio.city,
-      isBanned: false,
-      seed: true,
-      updatedAt: new Date(now),
-    };
-    if (demoOwner) {
-      await users.updateOne({ _id: demoOwner._id }, { $set: studioFields });
-      await users.deleteOne({ _id: stableStudioId, seed: true });
-    } else {
+    const created = { $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 } };
+
+    if (!studio.businessName) {
       await users.updateOne(
-        { _id: id },
+        { _id: stableStudioId },
         {
-          $set: { ...studioFields, name: studio.ownerName ?? studio.name, email: `${studio.key}.${studio.businessName ? "studio" : "artist"}@sample.khayal.art` },
-          $setOnInsert: { createdAt: new Date(now - 120 * DAY), emailVerified: false, followerCount: 0, followingCount: 0 },
+          $set: {
+            kind: "person" as const,
+            name: studio.ownerName ?? studio.name,
+            email: `${studio.key}.artist@sample.khayal.art`,
+            image,
+            role: "seller" as const,
+            sellerStatus: "approved" as const,
+            businessDescription: null,
+            artistVerified: true,
+            makesArt: true,
+            profileCover: firstWork?.image ?? null,
+            bio: studio.ownerBio ?? studio.bio,
+            city: studio.city,
+            isBanned: false,
+            seed: true,
+            updatedAt: new Date(now),
+          },
+          $unset: { businessName: "", ownerId: "", members: "", roles: "" },
+          ...created,
         },
         { upsert: true },
       );
+      studioDocs.set(studio.key, { studio, id: stableStudioId, image });
+      continue;
     }
-    studioDocs.set(studio.key, { studio, id, image: studioFields.image });
+
+    const demoOwner = studio.ownerEmail ? await users.findOne({ email: studio.ownerEmail }) : null;
+    const ownerId = demoOwner?._id ?? stableId(`owner:${studio.key}`);
+    const ownerFields = {
+      kind: "person" as const,
+      role: "user" as const,
+      sellerStatus: null,
+      artistVerified: true,
+      makesArt: true,
+      bio: studio.ownerBio ?? null,
+      city: studio.city,
+      isBanned: false,
+      updatedAt: new Date(now),
+    };
+    if (demoOwner) {
+      await users.updateOne({ _id: ownerId }, { $set: ownerFields, $unset: { businessName: "", businessDescription: "", coverImage: "" } });
+    } else {
+      await users.updateOne(
+        { _id: ownerId },
+        { $set: { ...ownerFields, name: studio.ownerName ?? studio.name, email: `${studio.key}.owner@sample.khayal.art`, image: null, seed: true }, $unset: { businessName: "" }, ...created },
+        { upsert: true },
+      );
+    }
+    const roles = [
+      { _id: stableId(`role:${studio.key}:manager`), name: "Manager", permissions: ["works", "orders", "messages", "posts", "shows", "team", "settings"] as StudioPermission[], showOnPage: true },
+      { _id: stableId(`role:${studio.key}:artist`), name: "Artist", permissions: ["posts", "messages"] as StudioPermission[], showOnPage: true },
+    ];
+    const members = [{ userId: ownerId, roleId: null as ObjectId | null, joinedAt: new Date(now - 120 * DAY) }];
+    await users.updateOne(
+      { _id: stableStudioId },
+      {
+        $set: {
+          kind: "studio" as const,
+          ownerId,
+          members,
+          roles,
+          name: studio.businessName,
+          email: `${studio.key}.studio@sample.khayal.art`,
+          image,
+          coverImage: firstWork?.image ?? null,
+          role: "seller" as const,
+          sellerStatus: "approved" as const,
+          businessName: studio.businessName,
+          businessDescription: studio.bio,
+          artistVerified: true,
+          makesArt: true,
+          bio: null,
+          city: studio.city,
+          isBanned: false,
+          seed: true,
+          updatedAt: new Date(now),
+        },
+        ...created,
+      },
+      { upsert: true },
+    );
+    studioDocs.set(studio.key, { studio, id: stableStudioId, image });
   }
 
   const categoryIds = new Map<string, ObjectId>();
@@ -228,6 +284,16 @@ async function seed() {
   console.log(`Seeded ${community.posts} posts, ${community.comments} comments, ${community.appreciations} appreciations and ${community.follows} follows.`);
   const extra = await seedArtists(db, now);
   console.log(`Seeded ${extra.artists} more artists, ${extra.posts} artist posts, ${extra.comments} comments and ${extra.follows} more follows.`);
+  for (const studio of SEED_STUDIOS.filter((item) => item.team?.length)) {
+    for (const member of studio.team!) {
+      const person = await users.findOne({ email: member.email }, { projection: { _id: 1 } });
+      if (!person) continue;
+      await users.updateOne(
+        { _id: stableId(`studio:${studio.key}`), "members.userId": { $ne: person._id } },
+        { $push: { members: { userId: person._id, roleId: stableId(`role:${studio.key}:${member.role}`), joinedAt: new Date(now - member.days * DAY) } } },
+      );
+    }
+  }
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
   console.log(`Seeded ${await seedMessages(db, now)} sample conversations.`);
 

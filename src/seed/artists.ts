@@ -324,7 +324,7 @@ export async function seedArtists(db: Db, now: number) {
 
   const byKey = new Map<string, UserDoc>();
   const emails: Record<string, string> = {
-    rong: "demo.artist@khayal.art",
+    rong: "rong.studio@sample.khayal.art",
     nodi: "nodi.studio@sample.khayal.art",
     shilpa: "shilpa.studio@sample.khayal.art",
     alo: "alo.studio@sample.khayal.art",

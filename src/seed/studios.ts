@@ -8,6 +8,7 @@ export type SeedStudio = {
   bio: string;
   ownerBio?: string;
   categories: string[];
+  team?: { email: string; role: "manager" | "artist"; days: number }[];
 };
 
 export const SEED_STUDIOS: SeedStudio[] = [
@@ -50,6 +51,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
     bio: "Calligraphy, pattern and drawing. We print the quiet arts of the page, from Persian verse to pencil studies.",
     ownerBio: "I learned calligraphy from my grandfather in Rajshahi and still practise every morning before the studio opens. Reed pens, black ink and a great deal of spoiled paper.",
     categories: ["calligraphy", "pattern-and-tiles", "drawing-and-sketch"],
+    team: [{ email: "tanvir.artist@sample.khayal.art", role: "artist", days: 30 }],
   },
   {
     key: "nadia",

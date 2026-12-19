@@ -46,7 +46,7 @@ const THREADS: SampleThread[] = [
   },
   {
     key: "tahmina-mehjabin",
-    people: ["demo.artist@khayal.art", "mehjabin.collector@sample.khayal.art"],
+    people: ["rong.studio@sample.khayal.art", "mehjabin.collector@sample.khayal.art"],
     workOf: 0,
     readBy: [true, true],
     lines: [
