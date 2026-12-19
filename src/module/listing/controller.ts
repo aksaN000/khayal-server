@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { sampleOnly } from "../../utils/demo.js";
 import type { Filter, Sort } from "mongodb";
 import type { ListingDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
@@ -125,7 +126,7 @@ async function getListing(req: Request, res: Response) {
   const isPublic = ["approved", "sold"].includes(listing.status) && !listing.seller.suspended;
   if (!isPublic && !isOwner && !isAdmin) throw new AppError(404, "This work could not be found");
 
-  sendResponse(res, { message: "Listing retrieved", data: listing });
+  sendResponse(res, { message: "Listing retrieved", data: { ...listing, sampleOnly: await sampleOnly(listing.sellerId) } });
 }
 
 async function recordView(req: Request, res: Response) {

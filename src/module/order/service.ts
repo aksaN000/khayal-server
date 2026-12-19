@@ -1,5 +1,8 @@
 import { ObjectId } from "mongodb";
-import type { AuthUser, OrderDoc, OrderEvent, PaymentMethod, ShippingAddress } from "../../types/index.js";
+import { getDB } from "../../config/db.js";
+import { accessOf } from "../../utils/studio.js";
+import { SAMPLE_ONLY_MESSAGE, sampleOnly } from "../../utils/demo.js";
+import type { AuthUser, OrderDoc, OrderEvent, PaymentMethod, ShippingAddress, UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { notificationModel } from "../notification/model.js";
 import { createGatewaySession, refundOrder } from "../payment/service.js";
@@ -27,6 +30,9 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "Every print in this edition has been collected" : "This work has already found a home");
   if (listing.seller.suspended) throw new AppError(409, "This studio is paused, so the work cannot be bought right now");
   if (listing.sellerId.equals(buyerId)) throw new AppError(400, "You cannot buy your own work");
+  const studio = await getDB().collection<UserDoc>("user").findOne({ _id: listing.sellerId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
+  if (studio && accessOf(studio, buyerId)) throw new AppError(400, "This work belongs to a studio you are part of");
+  if (await sampleOnly(listing.sellerId)) throw new AppError(403, SAMPLE_ONLY_MESSAGE);
 
   const existing = await orderModel.findOpenCheckout(buyerId, listingId, now);
   if (existing && existing.method === input.method && existing.checkoutUrl) {

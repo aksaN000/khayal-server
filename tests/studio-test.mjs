@@ -81,6 +81,18 @@ try {
   check("studios directory includes it", (await call("GET", `/users/directory?type=studios&q=${tag}`)).body.data.items.some((p) => p._id === studioId));
   check("artists directory does not", !(await call("GET", `/users/directory?type=artists&q=${tag}`)).body.data.items.some((p) => p._id === studioId));
 
+  // who can collect what
+  await call("PATCH", `/listings/${created.body.data._id}/review`, T.admin, { decision: "approve" });
+  const address = { name: "Test Buyer", phone: "01712345678", address: "House 1, Road 2", city: "Dhaka" };
+  const own = await call("POST", "/orders/checkout", T.b, { listingId: created.body.data._id, method: "stripe", shippingAddress: address });
+  check("a member cannot collect their own studio's work", own.status === 400 && /studio you are part of/.test(own.body.message), JSON.stringify(own.body));
+  const rong = await db.collection("user").findOne({ email: "rong.studio@sample.khayal.art" });
+  const rongWork = await db.collection("listings").findOne({ sellerId: rong._id, status: "approved" });
+  const sample = await call("POST", "/orders/checkout", T.fan, { listingId: String(rongWork._id), method: "stripe", shippingAddress: address });
+  check("a shop run by a demo account refuses real orders", sample.status === 403 && /demo accounts/.test(sample.body.message));
+  check("the work page says so", (await call("GET", `/listings/${rongWork._id}`)).body.data.sampleOnly === true);
+  check("other studios still take orders", (await call("GET", `/listings/${created.body.data._id}`)).body.data.sampleOnly === false);
+
   // notifications reach the right people
   await call("POST", `/follows/${studioId}`, T.fan);
   const follows = await db.collection("notifications").find({ type: "follow_new", userId: { $in: [new ObjectId(id.owner), new ObjectId(id.b), new ObjectId(studioId)] } }).toArray();
