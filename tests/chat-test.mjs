@@ -65,6 +65,41 @@ try {
   check("a conversation can be archived", (await call("GET", "/messages", B)).body.data.find((c) => c._id === conv)?.archived === true);
   await call("POST", `/messages/${conv}`, A, { text: "Are you there?", clientId: cid() });
   check("a new message brings it back from the archive", (await call("GET", "/messages", B)).body.data.find((c) => c._id === conv)?.archived === false);
+
+  // quotes follow the message they quote
+  const thread = async (tok, q = "") => (await call("GET", `/messages/${conv}${q}`, tok)).body.data;
+  check("an edit shows in the replies that quote it", (await thread(B)).messages.find((m) => m.seq === 2)?.replyTo?.text.includes("framed"));
+  const quoted = await call("POST", `/messages/${conv}`, A, { text: "Something I will take back", clientId: cid() });
+  const answer = await call("POST", `/messages/${conv}`, B, { text: "Noted", clientId: cid(), replyTo: quoted.body.data.seq });
+  await call("DELETE", at(quoted.body.data.seq), A);
+  const quote = (await thread(B)).messages.find((m) => m.seq === answer.body.data.seq)?.replyTo?.text;
+  check("an unsent message no longer shows in a reply that quoted it", quote === "Message unsent", quote);
+  check("an unsent message cannot be edited", (await call("PATCH", at(quoted.body.data.seq), A, { text: "Back again" })).status === 409);
+
+  // two quick taps leave one reaction
+  await Promise.all([call("PUT", `${at(1)}/reaction`, B, { emoji: "❤️" }), call("PUT", `${at(1)}/reaction`, B, { emoji: "😂" }), call("PUT", `${at(1)}/reaction`, B, { emoji: "👍" })]);
+  const raw = await db.collection("messages").findOne({ conversationId: new ObjectId(conv), seq: 1 });
+  check("reactions sent at once still leave one per person", raw.reactions.length === 1, JSON.stringify(raw.reactions));
+
+  // read only when looked at
+  await call("POST", `/messages/${conv}`, A, { text: "Read me later", clientId: cid() });
+  await thread(B, "?seen=0");
+  check("a thread open in a hidden tab does not count as read", (await call("GET", "/messages", B)).body.data.find((c) => c._id === conv)?.unread > 0);
+  await thread(B);
+  check("looking at it does", (await call("GET", "/messages", B)).body.data.find((c) => c._id === conv)?.unread === 0);
+  // a number a failed send used up never leaves a thread unread
+  await db.collection("conversations").updateOne({ _id: new ObjectId(conv) }, { $inc: { lastSeq: 1 } });
+  await thread(B);
+  check("an unused message number does not stay unread", (await call("GET", "/messages", B)).body.data.find((c) => c._id === conv)?.unread === 0);
+
+  // after a block nothing new reaches the other side
+  const mine = await call("POST", `/messages/${conv}`, A, { text: "Before the block", clientId: cid() });
+  await call("POST", `/users/${bId}/block`, A);
+  check("editing is refused after a block", (await call("PATCH", at(mine.body.data.seq), A, { text: "After the block" })).status === 403);
+  check("so are reactions", (await call("PUT", `${at(mine.body.data.seq)}/reaction`, B, { emoji: "❤️" })).status === 403);
+  check("and typing", (await call("POST", `/messages/${conv}/typing`, B)).status === 403);
+  check("but a message can still be taken back", (await call("DELETE", at(mine.body.data.seq), A)).status === 200);
+  await call("DELETE", `/users/${bId}/block`, A);
 } catch (error) {
   check("no crash", false, error.stack);
 } finally {

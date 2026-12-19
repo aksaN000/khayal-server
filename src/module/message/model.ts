@@ -1,4 +1,4 @@
-import { MongoServerError, type ObjectId } from "mongodb";
+import { type Document, MongoServerError, type ObjectId, type UpdateFilter } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { ConversationDoc, MessageDoc, MessageWork } from "../../types/index.js";
 
@@ -59,7 +59,11 @@ async function unreadCount(userId: ObjectId) {
 
 // Older messages edited, unsent or reacted to since the last look, so every open thread stays current.
 function changedSince(conversationId: ObjectId, since: Date, belowSeq: number) {
-  return messages().find({ conversationId, seq: { $lte: belowSeq }, updatedAt: { $gt: since } }).sort({ seq: 1 }).limit(100).toArray();
+  return messages().find({ conversationId, seq: { $lte: belowSeq }, updatedAt: { $gt: since } }).sort({ updatedAt: -1 }).limit(200).toArray();
+}
+
+function findByClientId(senderId: ObjectId, clientId: string) {
+  return messages().findOne({ senderId, clientId });
 }
 
 function findBySeq(conversationId: ObjectId, seq: number) {
@@ -123,20 +127,35 @@ function forgetSender(personId: ObjectId) {
   return messages().updateMany({ "sentBy.id": personId }, { $set: { "sentBy.name": "Former member" } });
 }
 
-async function change(message: MessageDoc, set: Partial<MessageDoc>, preview_?: string) {
-  const now = new Date();
-  await messages().updateOne({ _id: message._id }, { $set: { ...set, updatedAt: now } });
+// Edits and reactions only land on messages that are still there; unsent ones stay unsent.
+async function change(message: MessageDoc, update: UpdateFilter<MessageDoc> | Document[], preview_?: string) {
+  const changed = await messages().findOneAndUpdate({ _id: message._id, unsentAt: null }, update, { returnDocument: "after" });
   // the inbox preview follows the last message
-  if (preview_ !== undefined) await conversations().updateOne({ _id: message.conversationId, lastSeq: message.seq }, { $set: { "lastMessage.text": preview_ } });
-  return messages().findOne({ _id: message._id });
+  if (changed && preview_ !== undefined) await conversations().updateOne({ _id: message.conversationId, lastSeq: message.seq }, { $set: { "lastMessage.text": preview_ } });
+  return changed;
 }
 
-const editText = (message: MessageDoc, text: string) => change(message, { text, editedAt: new Date() }, text);
-const unsend = (message: MessageDoc) => change(message, { text: "", images: [], work: null, replyTo: null, reactions: [], unsentAt: new Date() }, "Message unsent");
+// Replies that quote a message show what it says now, never what was taken back.
+function requote(message: MessageDoc, text: string) {
+  return messages().updateMany({ conversationId: message.conversationId, "replyTo.seq": message.seq }, { $set: { "replyTo.text": text, updatedAt: new Date() } });
+}
 
-async function react(message: MessageDoc, by: ObjectId, emoji: string | null) {
-  const reactions = (message.reactions ?? []).filter((r) => !r.by.equals(by));
-  return change(message, { reactions: emoji ? [...reactions, { by, emoji }] : reactions });
+async function editText(message: MessageDoc, text: string) {
+  const changed = await change(message, { $set: { text, editedAt: new Date(), updatedAt: new Date() } }, text);
+  if (changed) await requote(message, text.slice(0, 140));
+  return changed;
+}
+
+async function unsend(message: MessageDoc) {
+  const changed = await change(message, { $set: { text: "", images: [], work: null, replyTo: null, reactions: [], unsentAt: new Date(), updatedAt: new Date() } }, "Message unsent");
+  if (changed) await requote(message, "Message unsent");
+  return changed;
+}
+
+// One reaction per person, swapped in a single step so two quick taps cannot leave two.
+function react(message: MessageDoc, by: ObjectId, emoji: string | null) {
+  const others = { $filter: { input: { $ifNull: ["$reactions", []] }, cond: { $ne: ["$$this.by", by] } } };
+  return change(message, [{ $set: { reactions: emoji ? { $concatArrays: [others, [{ by, emoji }]] } : others, updatedAt: "$$NOW" } }]);
 }
 
 function setState(conversationId: ObjectId, userId: ObjectId, state: { pinned?: boolean; muted?: boolean; archived?: boolean }) {
@@ -144,4 +163,4 @@ function setState(conversationId: ObjectId, userId: ObjectId, state: { pinned?: 
   return conversations().updateOne({ _id: conversationId }, { $set: set }, { arrayFilters: [{ "me.userId": userId }] });
 }
 
-export const messageModel = { forgetSender, findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor, changedSince, findBySeq, editText, unsend, react, setState };
+export const messageModel = { forgetSender, findByClientId, findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor, changedSince, findBySeq, editText, unsend, react, setState };

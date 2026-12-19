@@ -16,6 +16,7 @@ import { studioModel } from "../studio/model.js";
 import { userModel } from "../user/model.js";
 import { messageModel } from "./model.js";
 import { createCustomPiece } from "../listing/service.js";
+import { listingModel } from "../listing/model.js";
 import { pageQuery } from "./validation.js";
 
 const PAGE = 40;
@@ -40,7 +41,7 @@ async function reason(actor: Actor, other: UserDoc | null, conversation: Convers
   if (me._id.equals(other._id)) return "You cannot message yourself";
   if (other.kind === "studio" && accessOf(other, person._id)) return `You are part of ${other.name}, so you can talk with the team inside the studio instead.`;
   if (me.kind === "studio" && accessOf(me, other._id)) return `${other.name} is part of ${me.name}. Talk to them from your own account.`;
-  if (await blockedBetween(me._id, other._id)) return "You cannot message this person";
+  if ((await blockedBetween(me._id, other._id)) || (!person._id.equals(me._id) && (await blockedBetween(person._id, other._id)))) return "You cannot message this person";
   if (isDemo(person) && !isSample(other)) return "Demo accounts can only write to the sample artists. Create your own account to message anyone.";
   if (!isSample(person) && (await demoCan(other, "messages"))) return "This inbox is read by a shared demo account, so it cannot receive private messages.";
   if (conversation) return null;
@@ -183,11 +184,11 @@ async function start(req: Request, res: Response) {
   const { me } = actor;
   const otherId = toObjectId(req.params.userId);
   if (!otherId) throw new AppError(400, "Invalid person");
-  rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
+  rateLimit(`message:${actor.person._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
   const [other, existing, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.body.workId, [me._id, otherId])]);
   const why = await reason(actor, other, existing && existing.lastSeq > 0 ? existing : null, work, Boolean(req.body.commission));
   if (why) throw new AppError(why === "This person could not be found" ? 404 : 403, why);
-  if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
+  if (!existing) rateLimit(`message-new:${actor.person._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
   const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy, { images: req.body.images });
   if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
@@ -200,11 +201,15 @@ async function thread(req: Request, res: Response) {
   const { me } = actor;
   const conversation = await memberConversation(req, me._id);
   const query = pageQuery.parse(req.query);
+  // taken before reading, so anything changed while this request runs is caught by the next poll
+  const now = new Date();
   const other = await userModel.findById(otherOf(conversation, me._id).userId);
   const [rows, why] = await Promise.all([messageModel.page(conversation._id, { ...query, limit: PAGE }), reason(actor, other, conversation, null)]);
   const newest = rows.at(-1)?.seq ?? 0;
-  if (query.before === undefined && newest > mineOf(conversation, me._id).lastReadSeq) {
-    await messageModel.markRead(conversation._id, me._id, newest);
+  // reading the latest page clears the thread, including any number a failed send left unused
+  const readTo = query.after !== undefined && rows.length === PAGE ? newest : Math.max(newest, conversation.lastSeq);
+  if (query.seen && query.before === undefined && readTo > mineOf(conversation, me._id).lastReadSeq) {
+    await messageModel.markRead(conversation._id, me._id, readTo);
     await ping(conversation._id, otherOf(conversation, me._id).userId, me._id, "read");
   }
   sendResponse(res, {
@@ -220,7 +225,7 @@ async function thread(req: Request, res: Response) {
       hasMore: query.after === undefined && rows.length === PAGE && rows[0].seq > 1,
       messages: rows.map((row) => view(row, me._id, actor.person._id)),
       changed: query.since ? (await messageModel.changedSince(conversation._id, query.since, query.after ?? conversation.lastSeq)).map((row) => view(row, me._id, actor.person._id)) : [],
-      now: new Date(),
+      now,
       pinned: Boolean(mineOf(conversation, me._id).pinned),
       muted: Boolean(mineOf(conversation, me._id).muted),
       archived: Boolean(mineOf(conversation, me._id).archived),
@@ -232,7 +237,7 @@ async function reply(req: Request, res: Response) {
   const actor = await loadMe(req);
   const { me } = actor;
   const conversation = await memberConversation(req, me._id);
-  rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
+  rateLimit(`message:${actor.person._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
   const otherId = otherOf(conversation, me._id).userId;
   const [other, work] = await Promise.all([userModel.findById(otherId), findWork(req.body.workId, [me._id, otherId])]);
   const why = await reason(actor, other, conversation, work);
@@ -256,6 +261,8 @@ async function offerPiece(req: Request, res: Response) {
   if (other.kind === "studio") throw new AppError(400, "Custom pieces are made for a person");
   rateLimit(`offer:${actor.person._id}`, 10, 60 * 60 * 1000, "You have offered many pieces. Please try again later.");
   const { clientId, ...piece } = req.body;
+  const sent = await messageModel.findByClientId(me._id, clientId);
+  if (sent) return sendResponse(res, { statusCode: 201, message: "Already offered", data: { listingId: String(sent.work?._id ?? ""), message: view(sent, me._id, actor.person._id) } });
   const listing = await createCustomPiece(me, other._id, conversation._id, piece, actor.sentBy);
   const work = { _id: listing._id, title: listing.title, image: listing.images[0].thumb ?? listing.images[0].url, sellerId: me._id };
   const first = other.name.split(" ")[0];
@@ -265,13 +272,24 @@ async function offerPiece(req: Request, res: Response) {
   sendResponse(res, { statusCode: 201, message: `Offered to ${first}`, data: { listingId: String(listing._id), message: view(message, me._id, actor.person._id) } });
 }
 
-async function ownMessage(req: Request) {
+async function ownMessage(req: Request, needsReply = true) {
   const actor = await loadMe(req);
   const conversation = await memberConversation(req, actor.me._id);
   const message = await messageModel.findBySeq(conversation._id, Number(req.params.seq));
   if (!message) throw new AppError(404, "This message could not be found");
+  // after a block, nothing new reaches the other side; taking a message back is still allowed
+  if (needsReply) await canStillTalk(actor, conversation);
   return { actor, conversation, message };
 }
+
+async function canStillTalk(actor: Actor, conversation: ConversationDoc) {
+  const why = await reason(actor, await userModel.findById(otherOf(conversation, actor.me._id).userId), conversation, null);
+  if (why) throw new AppError(403, why);
+}
+
+const gone = (note: string) => {
+  throw new AppError(409, note);
+};
 
 const changed = async (res: Response, actor: Actor, conversation: ConversationDoc, message: MessageDoc | null, note: string) => {
   await ping(conversation._id, otherOf(conversation, actor.me._id).userId, actor.me._id, "message");
@@ -283,26 +301,30 @@ async function editMessage(req: Request, res: Response) {
   if (!wroteIt(message, actor)) throw new AppError(403, "You can only edit your own messages");
   if (message.unsentAt || !message.text) throw new AppError(409, "This message cannot be edited");
   if (minutesSince(message.createdAt) >= EDIT_MINUTES) throw new AppError(409, `Messages can be edited for ${EDIT_MINUTES} minutes after sending`);
-  await changed(res, actor, conversation, await messageModel.editText(message, req.body.text), "Edited");
+  await changed(res, actor, conversation, (await messageModel.editText(message, req.body.text)) ?? gone("This message was unsent"), "Edited");
 }
 
 async function unsendMessage(req: Request, res: Response) {
-  const { actor, conversation, message } = await ownMessage(req);
+  const { actor, conversation, message } = await ownMessage(req, false);
   if (!wroteIt(message, actor)) throw new AppError(403, "You can only unsend your own messages");
   if (message.unsentAt) return changed(res, actor, conversation, message, "Already unsent");
   if (minutesSince(message.createdAt) >= UNSEND_MINUTES) throw new AppError(409, `Messages can be unsent for ${UNSEND_MINUTES} minutes after sending`);
-  await changed(res, actor, conversation, await messageModel.unsend(message), "Unsent for everyone");
+  const unsent = await messageModel.unsend(message);
+  // unsending an offer takes the piece back too, as long as nobody has started paying
+  if (unsent && message.work && message.work.sellerId.equals(actor.me._id)) await listingModel.withdrawCustomPiece(message.work._id, conversation._id);
+  await changed(res, actor, conversation, unsent ?? (await messageModel.findBySeq(conversation._id, message.seq)), "Unsent for everyone");
 }
 
 async function reactMessage(req: Request, res: Response) {
   const { actor, conversation, message } = await ownMessage(req);
   if (message.unsentAt) throw new AppError(409, "This message was unsent");
-  await changed(res, actor, conversation, await messageModel.react(message, actor.me._id, req.body.emoji), req.body.emoji ? "Reacted" : "Reaction removed");
+  await changed(res, actor, conversation, (await messageModel.react(message, actor.me._id, req.body.emoji)) ?? gone("This message was unsent"), req.body.emoji ? "Reacted" : "Reaction removed");
 }
 
 async function typing(req: Request, res: Response) {
   const actor = await loadMe(req);
   const conversation = await memberConversation(req, actor.me._id);
+  await canStillTalk(actor, conversation);
   rateLimit(`typing:${actor.person._id}`, 40, 60 * 1000, "Slow down");
   await ping(conversation._id, otherOf(conversation, actor.me._id).userId, actor.me._id, "typing", { id: actor.person._id, name: actor.person.name });
   sendResponse(res, { message: "Typing" });

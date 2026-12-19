@@ -31,6 +31,11 @@ function remove(id: ObjectId) {
   return listings().deleteOne({ _id: id });
 }
 
+// A custom piece taken back before anyone started paying for it.
+function withdrawCustomPiece(id: ObjectId, conversationId: ObjectId) {
+  return listings().deleteOne({ _id: id, conversationId, customFor: { $ne: null }, status: "reserved", holds: { $size: 0 } });
+}
+
 function incrementViews(id: ObjectId) {
   return listings().updateOne({ _id: id }, { $inc: { views: 1 } });
 }
@@ -64,4 +69,4 @@ function hasActiveHold(id: ObjectId) {
   return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
 }
 
-export const listingModel = { hasActiveHold, findMany, findByIds, findById, insert, update, remove, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, findMany, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };

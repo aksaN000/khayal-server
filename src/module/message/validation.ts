@@ -46,4 +46,10 @@ export const pageQuery = z.object({
   since: z.coerce.date().optional().catch(undefined),
   after: z.coerce.number().int().min(0).optional().catch(undefined),
   before: z.coerce.number().int().min(1).optional().catch(undefined),
+  // an open thread the person is not looking at (a hidden tab) does not count as read
+  seen: z
+    .enum(["0", "1"])
+    .default("1")
+    .catch("1")
+    .transform((value) => value === "1"),
 });
