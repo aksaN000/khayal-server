@@ -16,6 +16,9 @@ Accounts and roles
 - Using Khayal as a studio: the account menu (your picture, top right) has "Use Khayal as", listing yourself and every studio you belong to, with unread messages beside each. Choose a studio and the header picture, Dashboard, Messages, chat windows, the post composer and the comment box all follow it; collecting, saving and following stay personal. Opening a studio's dashboard switches to it, and your own dashboard switches back.
 - Working for a studio: in the dashboard, "Working as" at the top of the sidebar switches between yourself and each studio you belong to (/dashboard/studio/ID). Members see only what their role allows. In the feed composer, people whose role allows posts can choose to post as the studio.
 - The studio page lists "The people" behind it with their roles; a person's profile shows the studios they run or work at.
+- Artists can switch on "Open for commissions" in Dashboard > My profile, with a note on what they take on. Their profile then shows it with a Request a commission button: a short brief (what, size, budget, when) that arrives as a message, even if the artist only takes messages from people they follow.
+- A studio can credit each work to one of its people, or to an artist who is not on Khayal: "Made by" on originals, "Printed by" on prints. Credited works appear under "Made at studios" on that person's profile. Profiles and studio pages also list the shows they have curated or had works in.
+- In a studio's order history, each step a team member takes shows who did it, for example "By Nadia Rahman".
 - Admins review verification and shop requests, review every new work before it goes live, curate shows and review shows proposed by artists and studios, and handle reports, problems and refunds.
 
 Works, editions and prices

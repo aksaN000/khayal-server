@@ -15,6 +15,7 @@ router.post("/mine", ...curator, validateRequest(proposalSchema), showController
 router.patch("/mine/:id", ...curator, validateRequest(proposalUpdateSchema), showController.editProposal);
 router.delete("/mine/:id", ...curator, showController.withdraw);
 router.post("/:id/remind", verifyToken, showController.remind);
+router.get("/of/:id", showController.showsOf);
 router.get("/:slug", optionalUser, actAs("shows", { optional: true }), showController.getShow);
 router.post("/", verifyToken, verifyAdmin, validateRequest(createShowSchema), showController.createShow);
 router.patch("/:id", verifyToken, verifyAdmin, validateRequest(updateShowSchema), showController.updateShow);

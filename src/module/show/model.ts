@@ -111,4 +111,14 @@ async function takeReminders(showId: ObjectId) {
   return rows.map((row) => row.userId);
 }
 
-export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive, byCurator, curatorOf, toggleReminder, reminded, reminderCount, claimOpened, takeReminders };
+// Published shows someone curated, or that hung works they made, sell or are credited for.
+async function involving(id: ObjectId) {
+  const works = await listings().distinct("_id", { $or: [{ sellerId: id }, { "credit.userId": id }] });
+  return shows()
+    .find({ published: true, $or: [{ curatorId: id }, { workIds: { $in: works } }] })
+    .sort({ opensAt: -1 })
+    .limit(12)
+    .toArray();
+}
+
+export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive, byCurator, curatorOf, toggleReminder, reminded, reminderCount, claimOpened, takeReminders, involving };

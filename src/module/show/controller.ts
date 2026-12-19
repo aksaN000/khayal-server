@@ -234,4 +234,10 @@ async function withdraw(req: Request, res: Response) {
   sendResponse(res, { message: "The show was deleted" });
 }
 
-export const showController = { getShows, getShow, createShow, updateShow, deleteShow, remind, myShows, propose, editProposal, withdraw };
+async function showsOf(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid id");
+  sendResponse(res, { message: "Shows", data: await Promise.all((await showModel.involving(id)).map(summary)) });
+}
+
+export const showController = { getShows, getShow, createShow, updateShow, deleteShow, remind, myShows, propose, editProposal, withdraw, showsOf };

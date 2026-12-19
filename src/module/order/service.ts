@@ -16,7 +16,7 @@ export const CONFIRM_WITHIN_DAYS = 7;
 export const PROBLEM_WITHIN_HOURS = 48;
 
 const DAY = 24 * 60 * 60 * 1000;
-const event = (status: string, note: string, by: OrderEvent["by"]): OrderEvent => ({ status, at: new Date(), note, by });
+const event = (status: string, note: string, by: OrderEvent["by"], byName?: string): OrderEvent => ({ status, at: new Date(), note, by, ...(byName ? { byName } : {}) });
 const orderLink = (order: OrderDoc, side: "buyer" | "seller") =>
   side === "buyer" ? `/dashboard/user/orders/${String(order._id)}` : `/dashboard/seller/sales?order=${String(order._id)}`;
 
@@ -117,12 +117,12 @@ export async function cancelCheckout(order: OrderDoc, note: string) {
   return updated;
 }
 
-export async function shipOrder(order: OrderDoc, courier: string, trackingNote: string) {
+export async function shipOrder(order: OrderDoc, courier: string, trackingNote: string, byName?: string) {
   const updated = await orderModel.transition(
     order._id,
     { status: "confirmed", paymentStatus: "paid" },
     { status: "shipped", courier, trackingNote: trackingNote || null, shippedAt: new Date() },
-    event("shipped", `Shipped with ${courier}${trackingNote ? `. ${trackingNote}` : ""}`, "artist"),
+    event("shipped", `Shipped with ${courier}${trackingNote ? `. ${trackingNote}` : ""}`, "artist", byName),
   );
   if (!updated) throw new AppError(409, "Only paid orders that have not shipped yet can be marked shipped");
   await notificationModel.notify(order.buyerId, "order_shipped", `"${order.listing.title}" is on its way with ${courier}.`, orderLink(order, "buyer"));
@@ -198,12 +198,12 @@ export async function reportProblem(order: OrderDoc, reason: string, photos: str
   return updated;
 }
 
-export async function replyToProblem(order: OrderDoc, reply: string) {
+export async function replyToProblem(order: OrderDoc, reply: string, byName?: string) {
   const updated = await orderModel.transition(
     order._id,
     { "problem.artistReply": null, "problem.decision": null },
     { "problem.artistReply": reply, "problem.repliedAt": new Date() } as Partial<OrderDoc>,
-    event(order.status, "The artist replied to the problem report", "artist"),
+    event(order.status, "The artist replied to the problem report", "artist", byName),
   );
   if (!updated) throw new AppError(409, "There is no open problem to reply to, or you already replied");
   return updated;

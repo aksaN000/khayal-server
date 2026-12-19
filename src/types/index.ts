@@ -81,6 +81,7 @@ export type UserDoc = {
   invitesFrom?: CommentsFrom;
   showStudios?: boolean;
   noIndex?: boolean;
+  commissions?: { open: boolean; note: string };
   personalize?: boolean;
   notify?: Partial<Record<NotifyPref, boolean>>;
   blocked?: ObjectId[];
@@ -174,6 +175,8 @@ export type ListingDoc = {
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
+  // who made a studio's work: one of its people (with their account) or someone not on Khayal
+  credit?: { userId: ObjectId | null; name: string } | null;
 };
 
 export const APPLICATION_STATUSES = ["pending", "approved", "rejected"] as const;
@@ -205,7 +208,8 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export type ShippingAddress = { name: string; phone: string; address: string; city: string };
 
-export type OrderEvent = { status: string; at: Date; note: string; by: "buyer" | "artist" | "admin" | "system" };
+// byName: the team member who acted for a studio, so the studio can see who did what
+export type OrderEvent = { status: string; at: Date; note: string; by: "buyer" | "artist" | "admin" | "system"; byName?: string };
 
 export type OrderProblem = {
   reason: string;

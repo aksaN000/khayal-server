@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
-import type { Filter } from "mongodb";
-import type { UserDoc } from "../../types/index.js";
+import type { Filter, ObjectId } from "mongodb";
+import { getDB } from "../../config/db.js";
+import type { ListingDoc, UserDoc } from "../../types/index.js";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
 import { hasShop, hasStudio, isVerifiedArtist, makesArt, personCard } from "../../utils/artist.js";
@@ -167,6 +168,17 @@ async function getDirectory(req: Request, res: Response) {
   });
 }
 
+// Works studios credit to this person, newest first.
+async function creditedWorks(id: ObjectId) {
+  const rows = await getDB()
+    .collection<ListingDoc>("listings")
+    .find({ "credit.userId": id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: { title: 1, images: 1, sellerId: 1, "seller.name": 1, status: 1, kind: 1 } })
+    .sort({ createdAt: -1 })
+    .limit(12)
+    .toArray();
+  return rows.map((w) => ({ _id: String(w._id), title: w.title, image: w.images[0]?.thumb ?? w.images[0]?.url ?? null, studioId: String(w.sellerId), studio: w.seller.name, sold: w.status === "sold", print: w.kind === "print" }));
+}
+
 async function getPublicProfile(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid user id");
@@ -205,6 +217,8 @@ async function getPublicProfile(req: Request, res: Response) {
       studios,
       businessName: shop ? (user.businessName ?? null) : null,
       portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,
+      commissions: artist && user.commissions?.open ? user.commissions : null,
+      credits: await creditedWorks(id),
       followerCount: user.followerCount ?? 0,
       followingCount: user.followingCount ?? 0,
       createdAt: user.createdAt,

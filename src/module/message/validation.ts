@@ -14,6 +14,7 @@ export const sendSchema = z
       .optional(),
     images: z.array(photo).max(4, "Send up to 4 photos at a time").default([]),
     replyTo: z.number().int().min(1).optional(),
+    commission: z.boolean().optional(),
   })
   .refine((value) => value.text.length > 0 || value.workId || value.images.length > 0, "Write a message first");
 

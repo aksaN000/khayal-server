@@ -3,7 +3,7 @@ import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { type ConversationDoc, EDIT_MINUTES, type ListingDoc, type MessageDoc, type MessageWork, UNSEND_MINUTES, type UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
-import { personCard } from "../../utils/artist.js";
+import { makesArt, personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { demoCan, isDemo, isSample } from "../../utils/demo.js";
 import { accessOf, can } from "../../utils/studio.js";
@@ -29,7 +29,7 @@ async function findWork(id: string | undefined): Promise<MessageWork | null> {
   return { _id: work._id, title: work.title, image: work.images[0]?.thumb ?? work.images[0]?.url ?? "", sellerId: work.sellerId };
 }
 
-async function reason(actor: Actor, other: UserDoc | null, conversation: ConversationDoc | null, work: MessageWork | null) {
+async function reason(actor: Actor, other: UserDoc | null, conversation: ConversationDoc | null, work: MessageWork | null, commission = false) {
   const { me, person } = actor;
   if (!other || other.isBanned || other.role === "admin") return "This person could not be found";
   if (me._id.equals(other._id)) return "You cannot message yourself";
@@ -42,6 +42,8 @@ async function reason(actor: Actor, other: UserDoc | null, conversation: Convers
   if (me.hidden) return "Your profile is hidden. Make it visible in Settings to start a new conversation.";
   if (other.hidden) return "This person could not be found";
   if (work?.sellerId.equals(other._id)) return null;
+  // an artist open for commissions takes requests even from people they do not follow
+  if (commission && other.commissions?.open && makesArt(other)) return null;
   const rule = other.messagesFrom ?? "everyone";
   if (rule === "nobody") return "This person is not taking new messages. You can still ask about one of their works from its page.";
   if (rule === "following" && !(await userModel.isFollowing(other._id, me._id))) return "Only people they follow can message them. You can still ask about one of their works from its page.";
@@ -178,7 +180,7 @@ async function start(req: Request, res: Response) {
   if (!otherId) throw new AppError(400, "Invalid person");
   rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
   const [other, existing, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.body.workId)]);
-  const why = await reason(actor, other, existing && existing.lastSeq > 0 ? existing : null, work);
+  const why = await reason(actor, other, existing && existing.lastSeq > 0 ? existing : null, work, Boolean(req.body.commission));
   if (why) throw new AppError(why === "This person could not be found" ? 404 : 403, why);
   if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));

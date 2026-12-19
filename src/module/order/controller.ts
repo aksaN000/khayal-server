@@ -105,7 +105,7 @@ async function getOne(req: Request, res: Response) {
 
 async function ship(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["seller"]);
-  sendResponse(res, { message: "Marked as shipped. The buyer has been told.", data: await shipOrder(order, req.body.courier, req.body.trackingNote) });
+  sendResponse(res, { message: "Marked as shipped. The buyer has been told.", data: await shipOrder(order, req.body.courier, req.body.trackingNote, req.user!.actingFor?.personName) });
 }
 
 async function deliver(req: Request, res: Response) {
@@ -130,7 +130,7 @@ async function problem(req: Request, res: Response) {
 
 async function reply(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["seller"]);
-  sendResponse(res, { message: "Your reply was added", data: await replyToProblem(order, req.body.reply) });
+  sendResponse(res, { message: "Your reply was added", data: await replyToProblem(order, req.body.reply, req.user!.actingFor?.personName) });
 }
 
 async function decide(req: Request, res: Response) {

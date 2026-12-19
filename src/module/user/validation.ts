@@ -24,6 +24,7 @@ export const updateProfileSchema = z
     portfolioUrl: z.url("Add a valid link").nullable().optional().or(z.literal("").transform(() => null)),
     coverImage: z.url().nullable().optional(),
     profileCover: z.url().nullable().optional(),
+    commissions: z.object({ open: z.boolean(), note: z.string().trim().max(300, "Keep the note under 300 characters").default("") }).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "Nothing to update");
 

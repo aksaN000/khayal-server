@@ -53,6 +53,7 @@ async function syncCommunity(user: UserDoc) {
   const studio = identityOf(user, "studio");
   await Promise.all([
     getDB().collection("reviews").updateMany({ reviewerId: user._id }, { $set: { reviewer: reviewerShown(user) } }),
+    getDB().collection("listings").updateMany({ "credit.userId": user._id }, { $set: { "credit.name": user.name } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned, authorHidden: hidden } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned, authorHidden: hidden } }),
     getDB()

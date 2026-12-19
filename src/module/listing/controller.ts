@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { sampleOnly } from "../../utils/demo.js";
-import type { Filter, Sort } from "mongodb";
-import type { ListingDoc } from "../../types/index.js";
+import type { Filter, ObjectId, Sort } from "mongodb";
+import type { ListingDoc, UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
@@ -15,6 +15,8 @@ import { embedListing } from "../rubai/service.js";
 import { resolveCategory } from "./service.js";
 import { type ListQuery, listQuerySchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { getDB } from "../../config/db.js";
+import { accessOf } from "../../utils/studio.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -138,6 +140,21 @@ async function recordView(req: Request, res: Response) {
   sendResponse(res, { message: "Thanks for looking" });
 }
 
+// A studio credits one of its own people by account, or names someone who is not on Khayal.
+async function creditFor(input: { userId: string | null; name: string } | null, sellerId: ObjectId) {
+  if (!input) return null;
+  if (!input.userId) {
+    if (input.name.length < 2) throw new AppError(400, "Name the artist who made the work");
+    return { userId: null, name: input.name };
+  }
+  const studio = await getDB().collection<UserDoc>("user").findOne({ _id: sellerId, kind: "studio" });
+  const personId = toObjectId(input.userId)!;
+  if (!studio || !accessOf(studio, personId)) throw new AppError(400, "Only people in the studio can be credited by name here; for anyone else, type their name");
+  const person = await getDB().collection<UserDoc>("user").findOne({ _id: personId }, { projection: { name: 1 } });
+  if (!person) throw new AppError(400, "That person could not be found");
+  return { userId: personId, name: person.name };
+}
+
 async function createListing(req: Request, res: Response) {
   const sellerId = toObjectId(req.user!.id)!;
   const seller = await listingModel.findSeller(sellerId);
@@ -150,6 +167,7 @@ async function createListing(req: Request, res: Response) {
   const data = await listingModel.insert({
     ...fields,
     ...resolved,
+    credit: await creditFor(req.body.credit, sellerId),
     sellerId,
     seller: {
       id: sellerId,
@@ -185,6 +203,7 @@ async function updateListing(req: Request, res: Response) {
 
   const { newCategory, categoryId, ...fields } = req.body;
   const changes: Partial<ListingDoc> = { ...fields };
+  if ("credit" in req.body) changes.credit = await creditFor(req.body.credit, listing.sellerId);
   const kind = req.body.kind ?? listing.kind;
   if ("kind" in req.body || "editionSize" in req.body) {
     if (kind === "original") Object.assign(changes, { editionSize: null, stock: listing.kind === "original" ? listing.stock : 1 });

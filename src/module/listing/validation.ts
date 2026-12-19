@@ -52,6 +52,12 @@ const listingFields = {
   editionSize: z.number({ error: "Enter how many prints are in the edition" }).int("Use a whole number").min(2, "An edition has at least 2 prints").max(500, "Keep the edition to 500 prints or fewer").nullable(),
   original: originalSchema.nullable(),
   deliveryFee: z.number().int().min(0).max(5000, "Delivery fee is too high"),
+  credit: z
+    .object({
+      userId: z.string().regex(/^[a-f\d]{24}$/i, "Choose someone from the team").nullable(),
+      name: z.string().trim().max(80, "Keep the name under 80 characters").default(""),
+    })
+    .nullable(),
 };
 
 export const createListingSchema = z.object({
@@ -65,6 +71,7 @@ export const createListingSchema = z.object({
   editionSize: listingFields.editionSize.default(null),
   original: listingFields.original.default(null),
   deliveryFee: listingFields.deliveryFee.default(150),
+  credit: listingFields.credit.default(null),
 }).refine((value) => Boolean(value.categoryId) !== Boolean(value.newCategory), {
   message: "Choose a category, or suggest a new one",
   path: ["categoryId"],
