@@ -3,7 +3,7 @@ import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyToken } from "../../middleware/verifyToken.js";
 import { messageController } from "./controller.js";
-import { sendSchema } from "./validation.js";
+import { editSchema, reactSchema, sendSchema, stateSchema } from "./validation.js";
 
 const router = Router();
 
@@ -14,5 +14,10 @@ router.get("/with/:userId", actAs("messages"), messageController.withPerson);
 router.post("/with/:userId", actAs("messages"), validateRequest(sendSchema), messageController.start);
 router.get("/:id", actAs("messages"), messageController.thread);
 router.post("/:id", actAs("messages"), validateRequest(sendSchema), messageController.reply);
+router.post("/:id/typing", actAs("messages"), messageController.typing);
+router.patch("/:id/state", actAs("messages"), validateRequest(stateSchema), messageController.setConversation);
+router.patch("/:id/messages/:seq", actAs("messages"), validateRequest(editSchema), messageController.editMessage);
+router.delete("/:id/messages/:seq", actAs("messages"), messageController.unsendMessage);
+router.put("/:id/messages/:seq/reaction", actAs("messages"), validateRequest(reactSchema), messageController.reactMessage);
 
 export const messageRoutes = router;

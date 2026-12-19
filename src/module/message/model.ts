@@ -49,12 +49,25 @@ async function unreadCount(userId: ObjectId) {
     .aggregate<{ count: number }>([
       { $match: { "participants.userId": userId, lastSeq: { $gt: 0 } } },
       { $project: { me: { $first: { $filter: { input: "$participants", cond: { $eq: ["$$this.userId", userId] } } } }, lastSeq: 1 } },
-      { $match: { $expr: { $gt: ["$lastSeq", "$me.lastReadSeq"] } } },
+      // muted conversations still show their unread count, but never add to the header badge
+      { $match: { $expr: { $and: [{ $gt: ["$lastSeq", "$me.lastReadSeq"] }, { $ne: ["$me.muted", true] }] } } },
       { $count: "count" },
     ])
     .toArray();
   return row?.count ?? 0;
 }
+
+// Older messages edited, unsent or reacted to since the last look, so every open thread stays current.
+function changedSince(conversationId: ObjectId, since: Date, belowSeq: number) {
+  return messages().find({ conversationId, seq: { $lte: belowSeq }, updatedAt: { $gt: since } }).sort({ seq: 1 }).limit(100).toArray();
+}
+
+function findBySeq(conversationId: ObjectId, seq: number) {
+  return messages().findOne({ conversationId, seq });
+}
+
+const preview = (text: string, work: MessageWork | null, images: { url: string }[]) =>
+  text || (images.length ? (images.length === 1 ? "Sent a photo" : `Sent ${images.length} photos`) : work ? `Shared ${work.title}` : "");
 
 function page(conversationId: ObjectId, { after, before, limit }: { after?: number; before?: number; limit: number }) {
   if (after !== undefined) return messages().find({ conversationId, seq: { $gt: after } }).sort({ seq: 1 }).limit(limit).toArray();
@@ -67,17 +80,21 @@ function page(conversationId: ObjectId, { after, before, limit }: { after?: numb
     .then((rows) => rows.reverse());
 }
 
-async function send(conversationId: ObjectId, senderId: ObjectId, clientId: string, text: string, work: MessageWork | null, sentBy: { id: ObjectId; name: string } | null = null) {
+type Extras = { images?: { url: string; thumb: string }[]; replyTo?: MessageDoc["replyTo"] };
+
+async function send(conversationId: ObjectId, senderId: ObjectId, clientId: string, text: string, work: MessageWork | null, sentBy: { id: ObjectId; name: string } | null = null, extras: Extras = {}) {
   const existing = await messages().findOne({ senderId, clientId });
   if (existing) return existing;
   const now = new Date();
+  const images = extras.images ?? [];
+  // a new message brings an archived conversation back for both people
   const conversation = await conversations().findOneAndUpdate(
     { _id: conversationId },
-    { $inc: { lastSeq: 1 }, $set: { lastMessage: { text: text || (work ? `Shared ${work.title}` : ""), senderId, at: now }, lastMessageAt: now } },
+    { $inc: { lastSeq: 1 }, $set: { lastMessage: { text: preview(text, work, images), senderId, at: now }, lastMessageAt: now, "participants.$[].archived": false } },
     { returnDocument: "after" },
   );
   const seq = conversation!.lastSeq;
-  const doc = { conversationId, seq, senderId, clientId, text, work, sentBy, createdAt: now };
+  const doc: Omit<MessageDoc, "_id"> = { conversationId, seq, senderId, clientId, text, work, sentBy, images, replyTo: extras.replyTo ?? null, reactions: [], createdAt: now, updatedAt: now };
   try {
     const result = await messages().insertOne(doc as MessageDoc);
     await markRead(conversationId, senderId, seq);
@@ -106,4 +123,25 @@ function forgetSender(personId: ObjectId) {
   return messages().updateMany({ "sentBy.id": personId }, { $set: { "sentBy.name": "Former member" } });
 }
 
-export const messageModel = { forgetSender, findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor };
+async function change(message: MessageDoc, set: Partial<MessageDoc>, preview_?: string) {
+  const now = new Date();
+  await messages().updateOne({ _id: message._id }, { $set: { ...set, updatedAt: now } });
+  // the inbox preview follows the last message
+  if (preview_ !== undefined) await conversations().updateOne({ _id: message.conversationId, lastSeq: message.seq }, { $set: { "lastMessage.text": preview_ } });
+  return messages().findOne({ _id: message._id });
+}
+
+const editText = (message: MessageDoc, text: string) => change(message, { text, editedAt: new Date() }, text);
+const unsend = (message: MessageDoc) => change(message, { text: "", images: [], work: null, replyTo: null, reactions: [], unsentAt: new Date() }, "Message unsent");
+
+async function react(message: MessageDoc, by: ObjectId, emoji: string | null) {
+  const reactions = (message.reactions ?? []).filter((r) => !r.by.equals(by));
+  return change(message, { reactions: emoji ? [...reactions, { by, emoji }] : reactions });
+}
+
+function setState(conversationId: ObjectId, userId: ObjectId, state: { pinned?: boolean; muted?: boolean; archived?: boolean }) {
+  const set = Object.fromEntries(Object.entries(state).map(([key, value]) => [`participants.$[me].${key}`, value]));
+  return conversations().updateOne({ _id: conversationId }, { $set: set }, { arrayFilters: [{ "me.userId": userId }] });
+}
+
+export const messageModel = { forgetSender, findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor, changedSince, findBySeq, editText, unsend, react, setState };

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import type { ConversationDoc, ListingDoc, MessageDoc, MessageWork, UserDoc } from "../../types/index.js";
+import { type ConversationDoc, EDIT_MINUTES, type ListingDoc, type MessageDoc, type MessageWork, UNSEND_MINUTES, type UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
@@ -48,8 +48,35 @@ async function reason(actor: Actor, other: UserDoc | null, conversation: Convers
   return null;
 }
 
+const minutesSince = (date: Date) => (Date.now() - date.getTime()) / 60_000;
+const snippet = (message: MessageDoc) => (message.text ? message.text.slice(0, 140) : message.images?.length ? "Photo" : message.work ? message.work.title : "");
+
+// Only the person who wrote a message may change it, even inside a shared studio inbox.
+const wroteIt = (message: MessageDoc, actor: Actor) =>
+  message.senderId.equals(actor.me._id) && (message.sentBy ? message.sentBy.id.equals(actor.person._id) : !actor.sentBy);
+
+function reactionsOf(message: MessageDoc, me: ObjectId) {
+  const groups = new Map<string, { emoji: string; count: number; mine: boolean }>();
+  for (const r of message.reactions ?? []) {
+    const group = groups.get(r.emoji) ?? { emoji: r.emoji, count: 0, mine: false };
+    group.count += 1;
+    group.mine ||= r.by.equals(me);
+    groups.set(r.emoji, group);
+  }
+  return [...groups.values()];
+}
+
 function view(message: MessageDoc, me: ObjectId, person: ObjectId) {
+  const authored = message.senderId.equals(me) && (message.sentBy ? message.sentBy.id.equals(person) : true);
+  const unsent = Boolean(message.unsentAt);
   return {
+    images: message.images ?? [],
+    replyTo: message.replyTo ? { seq: message.replyTo.seq, text: message.replyTo.text, mine: message.replyTo.senderId.equals(me) } : null,
+    reactions: reactionsOf(message, me),
+    edited: Boolean(message.editedAt),
+    unsent,
+    canEdit: authored && !unsent && Boolean(message.text) && minutesSince(message.createdAt) < EDIT_MINUTES,
+    canUnsend: authored && !unsent && minutesSince(message.createdAt) < UNSEND_MINUTES,
     _id: String(message._id),
     seq: message.seq,
     mine: message.senderId.equals(me),
@@ -63,9 +90,10 @@ function view(message: MessageDoc, me: ObjectId, person: ObjectId) {
 
 const blockedByMe = (me: UserDoc, other: ObjectId) => Boolean(me.blocked?.some((id) => id.equals(other)));
 
-async function ping(conversationId: ObjectId, other: ObjectId, me: ObjectId, kind: "message" | "read") {
+async function ping(conversationId: ObjectId, other: ObjectId, me: ObjectId, kind: "message" | "read" | "typing", by?: { id: ObjectId; name: string }) {
   const people = [...(await studioModel.audienceOf(other, "messages")), ...(await studioModel.audienceOf(me, "messages"))];
-  await publish(people, { kind, conversationId: String(conversationId) });
+  // the typist never needs to hear about their own typing
+  await publish(by ? people.filter((id) => !id.equals(by.id)) : people, { kind, conversationId: String(conversationId), ...(by ? { by: by.name, from: String(by.id) } : {}) });
 }
 
 const otherOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => !p.userId.equals(me))!;
@@ -103,9 +131,14 @@ async function inbox(req: Request, res: Response) {
         person: personCard(person),
         lastMessage: conversation.lastMessage ? { text: conversation.lastMessage.text, mine: conversation.lastMessage.senderId.equals(me), at: conversation.lastMessage.at } : null,
         unread: Math.max(0, conversation.lastSeq - mineOf(conversation, me).lastReadSeq),
+        pinned: Boolean(mineOf(conversation, me).pinned),
+        muted: Boolean(mineOf(conversation, me).muted),
+        archived: Boolean(mineOf(conversation, me).archived),
       };
     })
-    .filter(Boolean);
+    .filter((row) => row !== null)
+    // pinned conversations first, each group newest first
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
   sendResponse(res, { message: "Conversations", data });
 }
 
@@ -149,7 +182,7 @@ async function start(req: Request, res: Response) {
   if (why) throw new AppError(why === "This person could not be found" ? 404 : 403, why);
   if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
-  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy);
+  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy, { images: req.body.images });
   if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
   await ping(conversation._id, otherId, me._id, "message");
   sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id, actor.person._id) } });
@@ -179,6 +212,11 @@ async function thread(req: Request, res: Response) {
       theirReadSeq: actor.person.readReceipts === false || other?.readReceipts === false ? 0 : otherOf(conversation, me._id).lastReadSeq,
       hasMore: query.after === undefined && rows.length === PAGE && rows[0].seq > 1,
       messages: rows.map((row) => view(row, me._id, actor.person._id)),
+      changed: query.since ? (await messageModel.changedSince(conversation._id, query.since, query.after ?? conversation.lastSeq)).map((row) => view(row, me._id, actor.person._id)) : [],
+      now: new Date(),
+      pinned: Boolean(mineOf(conversation, me._id).pinned),
+      muted: Boolean(mineOf(conversation, me._id).muted),
+      archived: Boolean(mineOf(conversation, me._id).archived),
     },
   });
 }
@@ -191,9 +229,61 @@ async function reply(req: Request, res: Response) {
   const [other, work] = await Promise.all([userModel.findById(otherOf(conversation, me._id).userId), findWork(req.body.workId)]);
   const why = await reason(actor, other, conversation, work);
   if (why) throw new AppError(403, why);
-  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy);
+  const quoted = req.body.replyTo ? await messageModel.findBySeq(conversation._id, req.body.replyTo) : null;
+  const replyTo = quoted && !quoted.unsentAt ? { seq: quoted.seq, text: snippet(quoted), senderId: quoted.senderId } : null;
+  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy, { images: req.body.images, replyTo });
   await ping(conversation._id, otherOf(conversation, me._id).userId, me._id, "message");
   sendResponse(res, { statusCode: 201, message: "Sent", data: view(message, me._id, actor.person._id) });
 }
 
-export const messageController = { inbox, unread, withPerson, start, thread, reply };
+async function ownMessage(req: Request) {
+  const actor = await loadMe(req);
+  const conversation = await memberConversation(req, actor.me._id);
+  const message = await messageModel.findBySeq(conversation._id, Number(req.params.seq));
+  if (!message) throw new AppError(404, "This message could not be found");
+  return { actor, conversation, message };
+}
+
+const changed = async (res: Response, actor: Actor, conversation: ConversationDoc, message: MessageDoc | null, note: string) => {
+  await ping(conversation._id, otherOf(conversation, actor.me._id).userId, actor.me._id, "message");
+  sendResponse(res, { message: note, data: message ? view(message, actor.me._id, actor.person._id) : null });
+};
+
+async function editMessage(req: Request, res: Response) {
+  const { actor, conversation, message } = await ownMessage(req);
+  if (!wroteIt(message, actor)) throw new AppError(403, "You can only edit your own messages");
+  if (message.unsentAt || !message.text) throw new AppError(409, "This message cannot be edited");
+  if (minutesSince(message.createdAt) >= EDIT_MINUTES) throw new AppError(409, `Messages can be edited for ${EDIT_MINUTES} minutes after sending`);
+  await changed(res, actor, conversation, await messageModel.editText(message, req.body.text), "Edited");
+}
+
+async function unsendMessage(req: Request, res: Response) {
+  const { actor, conversation, message } = await ownMessage(req);
+  if (!wroteIt(message, actor)) throw new AppError(403, "You can only unsend your own messages");
+  if (message.unsentAt) return changed(res, actor, conversation, message, "Already unsent");
+  if (minutesSince(message.createdAt) >= UNSEND_MINUTES) throw new AppError(409, `Messages can be unsent for ${UNSEND_MINUTES} minutes after sending`);
+  await changed(res, actor, conversation, await messageModel.unsend(message), "Unsent for everyone");
+}
+
+async function reactMessage(req: Request, res: Response) {
+  const { actor, conversation, message } = await ownMessage(req);
+  if (message.unsentAt) throw new AppError(409, "This message was unsent");
+  await changed(res, actor, conversation, await messageModel.react(message, actor.me._id, req.body.emoji), req.body.emoji ? "Reacted" : "Reaction removed");
+}
+
+async function typing(req: Request, res: Response) {
+  const actor = await loadMe(req);
+  const conversation = await memberConversation(req, actor.me._id);
+  rateLimit(`typing:${actor.person._id}`, 40, 60 * 1000, "Slow down");
+  await ping(conversation._id, otherOf(conversation, actor.me._id).userId, actor.me._id, "typing", { id: actor.person._id, name: actor.person.name });
+  sendResponse(res, { message: "Typing" });
+}
+
+async function setConversation(req: Request, res: Response) {
+  const actor = await loadMe(req);
+  const conversation = await memberConversation(req, actor.me._id);
+  await messageModel.setState(conversation._id, actor.me._id, req.body);
+  sendResponse(res, { message: req.body.archived ? "Archived" : req.body.archived === false ? "Back in your inbox" : "Saved", data: req.body });
+}
+
+export const messageController = { inbox, unread, withPerson, start, thread, reply, editMessage, unsendMessage, reactMessage, typing, setConversation };

@@ -410,7 +410,7 @@ export type MessageWork = { _id: ObjectId; title: string; image: string; sellerI
 export type ConversationDoc = {
   _id: ObjectId;
   key: string;
-  participants: { userId: ObjectId; lastReadSeq: number }[];
+  participants: { userId: ObjectId; lastReadSeq: number; pinned?: boolean; muted?: boolean; archived?: boolean }[];
   lastSeq: number;
   lastMessage: { text: string; senderId: ObjectId; at: Date } | null;
   lastMessageAt: Date;
@@ -426,5 +426,15 @@ export type MessageDoc = {
   text: string;
   work: MessageWork | null;
   sentBy?: { id: ObjectId; name: string } | null;
+  images?: { url: string; thumb: string }[];
+  replyTo?: { seq: number; text: string; senderId: ObjectId } | null;
+  reactions?: { by: ObjectId; emoji: string }[];
+  editedAt?: Date | null;
+  unsentAt?: Date | null;
+  updatedAt?: Date;
   createdAt: Date;
 };
+
+export const MESSAGE_REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🙏"] as const;
+export const EDIT_MINUTES = 15;
+export const UNSEND_MINUTES = 60;

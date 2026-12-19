@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import type { ObjectId } from "mongodb";
 import { env } from "../config/env.js";
 
-export type RealtimeEvent = { kind: "message" | "read" | "notification"; conversationId?: string };
+export type RealtimeEvent = { kind: "message" | "read" | "notification" | "typing"; conversationId?: string; by?: string; from?: string };
 
 const REST = "https://rest.ably.io";
 const TOKEN_TTL = 60 * 60 * 1000;
