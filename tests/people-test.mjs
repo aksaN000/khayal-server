@@ -8,6 +8,12 @@ try {
   const A = await token(admin);
   const U = await token(await account(`t.user.${tag}@example.com`));
   const P = await token(await account(`t.pend.${tag}@example.com`, "seller"));
+  const artistEmail = `t.signup.${tag}@example.com`;
+  await fetch("http://localhost:3000/api/auth/sign-up/email", { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" }, body: JSON.stringify({ name: "Signup Artist", email: artistEmail, password: "Testpass1", accountType: "seller" }) });
+  const signedUp = await db.collection("user").findOne({ email: artistEmail });
+  check("signing up as an artist switches on I make art, nothing pending", signedUp?.makesArt === true && signedUp.role === "user" && !signedUp.sellerStatus);
+  await db.collection("user").deleteOne({ email: artistEmail });
+  await db.collection("account").deleteMany({ userId: signedUp?._id });
 
   check("profile me", (await call("GET", "/users/me", U)).body?.data?.email === `t.user.${tag}@example.com`);
   check("bad phone -> 400", (await call("PATCH", "/users/me", U, { phone: "123" })).status === 400);

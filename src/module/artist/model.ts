@@ -5,6 +5,7 @@ import type { UserDoc } from "../../types/index.js";
 const users = () => getDB().collection<UserDoc>("user");
 
 const PUBLIC_FIELDS = {
+  kind: 1,
   name: 1,
   image: 1,
   coverImage: 1,
@@ -64,16 +65,24 @@ function statsStages() {
   ];
 }
 
-function listArtists(limit: number) {
-  return users()
-    .aggregate([
+async function listArtists(limit: number) {
+  const ranked = await users()
+    .aggregate<{ kind?: string }>([
       { $match: { role: "seller", sellerStatus: "approved", isBanned: { $ne: true } } },
       ...statsStages(),
       { $match: { availableCount: { $gt: 0 } } },
       { $sort: { soldCount: -1, availableCount: -1, name: 1 } },
-      { $limit: limit },
+      { $limit: limit * 3 },
     ])
     .toArray();
+  const studios = ranked.filter((row) => row.kind === "studio");
+  const artists = ranked.filter((row) => row.kind !== "studio");
+  const mixed: typeof ranked = [];
+  while (mixed.length < limit && (studios.length || artists.length)) {
+    const next: (typeof ranked)[number] | undefined = (mixed.length % 2 === 0 ? studios.shift() : artists.shift()) ?? studios.shift() ?? artists.shift();
+    if (next) mixed.push(next);
+  }
+  return mixed;
 }
 
 async function findArtist(id: ObjectId) {

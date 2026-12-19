@@ -17,6 +17,7 @@ export async function account(email, accountType = "user") {
   made.push(email);
   const body = { name: email.split("@")[0], email, password: "Testpass1", image: "https://example.com/a.png", accountType };
   await fetch(`${CLIENT}/api/auth/sign-up/email`, { method: "POST", headers: { "Content-Type": "application/json", Origin: CLIENT }, body: JSON.stringify(body) });
+  if (accountType === "seller") await db.collection("user").updateOne({ email }, { $set: { role: "seller", sellerStatus: "pending" } });
   return email;
 }
 export async function token(email, password = "Testpass1") {
