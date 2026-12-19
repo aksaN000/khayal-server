@@ -20,7 +20,9 @@ try {
   for (const work of botanical) await call("POST", `/wishlist/${work._id}`, T);
   const s2 = (await call("GET", "/follows/suggestions", T)).body.data;
   const shop = botanical[0].sellerId.toString();
-  check("saving botanical works suggests a botanical studio", s2.some((s) => s._id === shop && /botanical/i.test(s.reason)), JSON.stringify(s2.map((s) => [s.businessName ?? s.name, s.reason])));
+  // likeness comes from image fingerprints, which a fresh database without Gemini does not have
+  if (await db.collection("listings").countDocuments({ embedding: { $exists: true } }, { limit: 1 }))
+    check("saving botanical works suggests a botanical studio", s2.some((s) => s._id === shop && /botanical/i.test(s.reason)), JSON.stringify(s2.map((s) => [s.businessName ?? s.name, s.reason])));
 
   const nodi = await uid("nodi.studio@sample.khayal.art");
   await call("POST", `/follows/${nodi}`, T);
