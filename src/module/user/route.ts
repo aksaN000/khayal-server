@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { optionalUser, verifyToken } from "../../middleware/verifyToken.js";
@@ -16,8 +17,8 @@ router.get("/", verifyToken, verifyAdmin, userController.getUsers);
 router.get("/directory", optionalUser, userController.getDirectory);
 router.get("/:id/public", optionalUser, userController.getPublicProfile);
 router.post("/:id/erase", userController.erase);
-router.post("/:id/block", verifyToken, userController.block);
-router.delete("/:id/block", verifyToken, userController.unblock);
+router.post("/:id/block", verifyToken, actAs("messages", { optional: true }), userController.block);
+router.delete("/:id/block", verifyToken, actAs("messages", { optional: true }), userController.unblock);
 router.get("/:id", verifyToken, verifyAdmin, userController.getUser);
 router.patch("/:id/ban", verifyToken, verifyAdmin, validateRequest(banSchema), userController.setBan);
 router.patch("/:id/promote", verifyToken, verifyAdmin, userController.promoteToSeller);

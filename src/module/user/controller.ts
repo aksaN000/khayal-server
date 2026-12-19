@@ -122,7 +122,7 @@ async function erase(req: Request, res: Response) {
   const owned = await studioModel.ownedBy(id);
   if (owned.length) throw new AppError(409, `You own ${owned.map((s) => s.name).join(" and ")}. Hand the studio over to someone in it, or write to us from the Contact page to close it, then you can close your account.`);
   if (await userModel.openOrderCount(id)) throw new AppError(409, "You have orders in progress. Once they are delivered or cancelled you can close your account.");
-  await Promise.all([followModel.removeAllFor(id), messageModel.removeAllFor(id), studioModel.leaveAll(id), studioModel.removeInvitesOf(id)]);
+  await Promise.all([followModel.removeAllFor(id), messageModel.removeAllFor(id), messageModel.forgetSender(id), studioModel.leaveAll(id), studioModel.removeInvitesOf(id)]);
   const data = await userModel.eraseData(id);
   sendResponse(res, { message: "Your data was removed", data });
 }

@@ -404,5 +404,6 @@ export type MessageDoc = {
   clientId: string;
   text: string;
   work: MessageWork | null;
+  sentBy?: { id: ObjectId; name: string } | null;
   createdAt: Date;
 };

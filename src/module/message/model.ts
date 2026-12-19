@@ -67,7 +67,7 @@ function page(conversationId: ObjectId, { after, before, limit }: { after?: numb
     .then((rows) => rows.reverse());
 }
 
-async function send(conversationId: ObjectId, senderId: ObjectId, clientId: string, text: string, work: MessageWork | null) {
+async function send(conversationId: ObjectId, senderId: ObjectId, clientId: string, text: string, work: MessageWork | null, sentBy: { id: ObjectId; name: string } | null = null) {
   const existing = await messages().findOne({ senderId, clientId });
   if (existing) return existing;
   const now = new Date();
@@ -77,7 +77,7 @@ async function send(conversationId: ObjectId, senderId: ObjectId, clientId: stri
     { returnDocument: "after" },
   );
   const seq = conversation!.lastSeq;
-  const doc = { conversationId, seq, senderId, clientId, text, work, createdAt: now };
+  const doc = { conversationId, seq, senderId, clientId, text, work, sentBy, createdAt: now };
   try {
     const result = await messages().insertOne(doc as MessageDoc);
     await markRead(conversationId, senderId, seq);
@@ -102,4 +102,8 @@ async function removeAllFor(userId: ObjectId) {
   return ids.length;
 }
 
-export const messageModel = { findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor };
+function forgetSender(personId: ObjectId) {
+  return messages().updateMany({ "sentBy.id": personId }, { $set: { "sentBy.name": "Former member" } });
+}
+
+export const messageModel = { forgetSender, findById, findBetween, openBetween, listFor, unreadCount, page, send, markRead, removeAllFor };

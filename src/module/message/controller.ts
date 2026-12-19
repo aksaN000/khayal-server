@@ -5,7 +5,8 @@ import type { ConversationDoc, ListingDoc, MessageDoc, MessageWork, UserDoc } fr
 import { AppError } from "../../utils/AppError.js";
 import { personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
-import { isDemo, isSample } from "../../utils/demo.js";
+import { demoCan, isDemo, isSample } from "../../utils/demo.js";
+import { accessOf } from "../../utils/studio.js";
 import { blockedBetween } from "../../utils/privacy.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { publish } from "../../utils/realtime.js";
@@ -28,12 +29,15 @@ async function findWork(id: string | undefined): Promise<MessageWork | null> {
   return { _id: work._id, title: work.title, image: work.images[0]?.thumb ?? work.images[0]?.url ?? "", sellerId: work.sellerId };
 }
 
-async function reason(me: UserDoc, other: UserDoc | null, conversation: ConversationDoc | null, work: MessageWork | null) {
+async function reason(actor: Actor, other: UserDoc | null, conversation: ConversationDoc | null, work: MessageWork | null) {
+  const { me, person } = actor;
   if (!other || other.isBanned || other.role === "admin") return "This person could not be found";
   if (me._id.equals(other._id)) return "You cannot message yourself";
+  if (other.kind === "studio" && accessOf(other, person._id)) return `You are part of ${other.name}, so you can talk with the team inside the studio instead.`;
+  if (me.kind === "studio" && accessOf(me, other._id)) return `${other.name} is part of ${me.name}. Talk to them from your own account.`;
   if (await blockedBetween(me._id, other._id)) return "You cannot message this person";
-  if (isDemo(me) && !isSample(other)) return "Demo accounts can only write to the sample artists. Create your own account to message anyone.";
-  if (isDemo(other) && !isSample(me)) return "This is a shared demo account, so it cannot receive private messages.";
+  if (isDemo(person) && !isSample(other)) return "Demo accounts can only write to the sample artists. Create your own account to message anyone.";
+  if (!isSample(person) && (await demoCan(other, "messages"))) return "This inbox is read by a shared demo account, so it cannot receive private messages.";
   if (conversation) return null;
   if (me.hidden) return "Your profile is hidden. Make it visible in Settings to start a new conversation.";
   if (other.hidden) return "This person could not be found";
@@ -44,11 +48,13 @@ async function reason(me: UserDoc, other: UserDoc | null, conversation: Conversa
   return null;
 }
 
-function view(message: MessageDoc, me: ObjectId) {
+function view(message: MessageDoc, me: ObjectId, person: ObjectId) {
   return {
     _id: String(message._id),
     seq: message.seq,
     mine: message.senderId.equals(me),
+    by: message.sentBy?.name ?? null,
+    byYou: message.sentBy ? message.sentBy.id.equals(person) : message.senderId.equals(person),
     text: message.text,
     work: message.work ? { _id: String(message.work._id), title: message.work.title, image: message.work.image } : null,
     createdAt: message.createdAt,
@@ -57,19 +63,24 @@ function view(message: MessageDoc, me: ObjectId) {
 
 const blockedByMe = (me: UserDoc, other: ObjectId) => Boolean(me.blocked?.some((id) => id.equals(other)));
 
-async function ping(conversationId: ObjectId, other: ObjectId, req: Request, kind: "message" | "read") {
-  const people = [...(await studioModel.audienceOf(other, "messages")), ...(kind === "message" ? [req.user!.actingFor?.personId ?? req.user!.id] : [])];
+async function ping(conversationId: ObjectId, other: ObjectId, me: ObjectId, kind: "message" | "read") {
+  const people = [...(await studioModel.audienceOf(other, "messages")), ...(await studioModel.audienceOf(me, "messages"))];
   await publish(people, { kind, conversationId: String(conversationId) });
 }
 
 const otherOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => !p.userId.equals(me))!;
 const mineOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => p.userId.equals(me))!;
 
-async function loadMe(req: Request) {
+type Actor = { me: UserDoc; person: UserDoc; sentBy: { id: ObjectId; name: string } | null };
+
+async function loadMe(req: Request): Promise<Actor> {
   const me = await userModel.findById(toObjectId(req.user!.id)!);
   if (!me || me.isBanned) throw new AppError(403, "Your account cannot send messages right now");
   if (me.role === "admin") throw new AppError(403, "Admin accounts reach people by email");
-  return me;
+  const acting = req.user!.actingFor;
+  const person = acting ? await userModel.findById(toObjectId(acting.personId)!) : me;
+  if (!person || person.isBanned) throw new AppError(403, "Your account cannot send messages right now");
+  return { me, person, sentBy: acting ? { id: person._id, name: person.name } : null };
 }
 
 async function memberConversation(req: Request, me: ObjectId) {
@@ -103,11 +114,12 @@ async function unread(req: Request, res: Response) {
 }
 
 async function withPerson(req: Request, res: Response) {
-  const me = await loadMe(req);
+  const actor = await loadMe(req);
+  const { me } = actor;
   const otherId = toObjectId(req.params.userId);
   if (!otherId) throw new AppError(400, "Invalid person");
   const [other, conversation, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.query.work as string | undefined)]);
-  const why = await reason(me, other, conversation, work);
+  const why = await reason(actor, other, conversation, work);
   if (!other || why === "This person could not be found") throw new AppError(404, "This person could not be found");
   sendResponse(res, {
     message: "Conversation",
@@ -123,31 +135,33 @@ async function withPerson(req: Request, res: Response) {
 }
 
 async function start(req: Request, res: Response) {
-  const me = await loadMe(req);
+  const actor = await loadMe(req);
+  const { me } = actor;
   const otherId = toObjectId(req.params.userId);
   if (!otherId) throw new AppError(400, "Invalid person");
   rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
   const [other, existing, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.body.workId)]);
-  const why = await reason(me, other, existing && existing.lastSeq > 0 ? existing : null, work);
+  const why = await reason(actor, other, existing && existing.lastSeq > 0 ? existing : null, work);
   if (why) throw new AppError(why === "This person could not be found" ? 404 : 403, why);
   if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
-  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work);
+  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy);
   if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
-  await ping(conversation._id, otherId, req, "message");
-  sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id) } });
+  await ping(conversation._id, otherId, me._id, "message");
+  sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id, actor.person._id) } });
 }
 
 async function thread(req: Request, res: Response) {
-  const me = await loadMe(req);
+  const actor = await loadMe(req);
+  const { me } = actor;
   const conversation = await memberConversation(req, me._id);
   const query = pageQuery.parse(req.query);
   const other = await userModel.findById(otherOf(conversation, me._id).userId);
-  const [rows, why] = await Promise.all([messageModel.page(conversation._id, { ...query, limit: PAGE }), reason(me, other, conversation, null)]);
+  const [rows, why] = await Promise.all([messageModel.page(conversation._id, { ...query, limit: PAGE }), reason(actor, other, conversation, null)]);
   const newest = rows.at(-1)?.seq ?? 0;
   if (query.before === undefined && newest > mineOf(conversation, me._id).lastReadSeq) {
     await messageModel.markRead(conversation._id, me._id, newest);
-    await ping(conversation._id, otherOf(conversation, me._id).userId, req, "read");
+    await ping(conversation._id, otherOf(conversation, me._id).userId, me._id, "read");
   }
   sendResponse(res, {
     message: "Messages",
@@ -159,21 +173,22 @@ async function thread(req: Request, res: Response) {
       blockedByYou: blockedByMe(me, otherOf(conversation, me._id).userId),
       theirReadSeq: otherOf(conversation, me._id).lastReadSeq,
       hasMore: query.after === undefined && rows.length === PAGE && rows[0].seq > 1,
-      messages: rows.map((row) => view(row, me._id)),
+      messages: rows.map((row) => view(row, me._id, actor.person._id)),
     },
   });
 }
 
 async function reply(req: Request, res: Response) {
-  const me = await loadMe(req);
+  const actor = await loadMe(req);
+  const { me } = actor;
   const conversation = await memberConversation(req, me._id);
   rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
   const [other, work] = await Promise.all([userModel.findById(otherOf(conversation, me._id).userId), findWork(req.body.workId)]);
-  const why = await reason(me, other, conversation, work);
+  const why = await reason(actor, other, conversation, work);
   if (why) throw new AppError(403, why);
-  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work);
-  await ping(conversation._id, otherOf(conversation, me._id).userId, req, "message");
-  sendResponse(res, { statusCode: 201, message: "Sent", data: view(message, me._id) });
+  const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy);
+  await ping(conversation._id, otherOf(conversation, me._id).userId, me._id, "message");
+  sendResponse(res, { statusCode: 201, message: "Sent", data: view(message, me._id, actor.person._id) });
 }
 
 export const messageController = { inbox, unread, withPerson, start, thread, reply };

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { messageModel } from "../message/model.js";
 import { z } from "zod";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
@@ -25,7 +26,9 @@ async function getMyOverview(req: Request, res: Response) {
 
 async function getBadges(req: Request, res: Response) {
   const role = req.user!.role === "seller" && req.user!.sellerStatus !== "approved" ? "user" : req.user!.role;
-  const data = await analyticsModel.badges(role, toObjectId(req.user!.id)!);
+  const id = toObjectId(req.user!.id)!;
+  const data: Record<string, number | undefined> = { ...(await analyticsModel.badges(role, id)) };
+  if (req.user!.actingFor?.permissions.includes("messages")) data["/dashboard/seller/inbox"] = await messageModel.unreadCount(id);
   sendResponse(res, { message: "Menu counts", data });
 }
 
