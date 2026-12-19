@@ -96,7 +96,7 @@ try {
       timeline: [{ status: "confirmed", at: new Date(), note: "Paid", by: "buyer" }], createdAt: new Date(), updatedAt: new Date(),
     })
   ).insertedId;
-  const shipped = await as(studioId, "PATCH", `/orders/${orderId}/ship`, T.maker, { courier: "Pathao", trackingNote: "" });
+  const shipped = await as(studioId, "PATCH", `/orders/${orderId}/ship`, T.maker, { courier: "Pathao", trackingNote: "", parcelPhotos: ["https://i.ibb.co/abc/parcel.jpg"] });
   check("a team member ships the order", shipped.status === 200, JSON.stringify(shipped.body).slice(0, 200));
   check("the studio's timeline says who shipped it", (await db.collection("orders").findOne({ _id: orderId })).timeline.at(-1).byName === E.maker.split("@")[0]);
 } catch (error) {

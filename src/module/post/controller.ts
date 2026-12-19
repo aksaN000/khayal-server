@@ -13,11 +13,20 @@ import { feedQuerySchema, kindsQuery } from "./validation.js";
 
 async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
   const ids = rows.map((row) => row._id);
-  const [mine, tops, follows] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids, await blockSet(viewer)), viewer ? followModel.followingIds(viewer) : []]);
+  const linked = rows.flatMap((row) => (row.linkedListingId ? [row.linkedListingId] : []));
+  const [mine, tops, follows, works] = await Promise.all([
+    postModel.appreciatedBy(viewer, "post", ids),
+    postModel.topComments(ids, await blockSet(viewer)),
+    viewer ? followModel.followingIds(viewer) : [],
+    postModel.linkedWorks(linked),
+  ]);
+  // a linked work is shown as it is now (price, status), and not at all once it is off view
+  const current = new Map(works.map((work) => [String(work._id), { title: work.title, price: work.price, image: work.images[0]?.thumb ?? work.images[0]?.url ?? "", status: work.status }]));
   const top = new Map(tops.map((row) => [String(row._id), row.first]));
   const followed = new Set(follows.map(String));
   return rows.map((row) => ({
     ...row,
+    linkedListing: row.linkedListingId ? (current.get(String(row.linkedListingId)) ?? null) : null,
     appreciated: mine.has(String(row._id)),
     topComment: top.get(String(row._id)) ?? null,
     followingAuthor: followed.has(String(row.authorId)),

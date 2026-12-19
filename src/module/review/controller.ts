@@ -98,14 +98,18 @@ async function setVisibility(req: Request, res: Response) {
   if (req.body.isHidden && (!req.body.reason || req.body.reason.length < 5)) throw new AppError(400, "Say why the review is hidden");
   const data = await reviewModel.setVisibility(id, req.body.isHidden, req.body.reason ?? null);
   if (!data) throw new AppError(404, "Review not found");
+  // the person who wrote it is told, as with any of their content
+  await notificationModel.notify(data.reviewerId, req.body.isHidden ? "review_hidden" : "review_shown", req.body.isHidden ? `Your review of "${data.listing.title}" was hidden: ${req.body.reason}` : `Your review of "${data.listing.title}" is visible again.`, "/dashboard/user/reviews");
   sendResponse(res, { message: req.body.isHidden ? "The review is hidden from the public" : "The review is visible again", data });
 }
 
 async function removeReview(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid review id");
+  const review = await reviewModel.findById(id);
   const result = await reviewModel.remove(id);
-  if (!result.deletedCount) throw new AppError(404, "Review not found");
+  if (!result.deletedCount || !review) throw new AppError(404, "Review not found");
+  await notificationModel.notify(review.reviewerId, "review_removed", `Your review of "${review.listing.title}" was removed by the Khayal team.`, "/dashboard/user/reviews");
   sendResponse(res, { message: "The review was removed" });
 }
 

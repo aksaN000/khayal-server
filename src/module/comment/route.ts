@@ -15,6 +15,7 @@ const createSchema = z.object({
 });
 
 router.get("/", optionalUser, commentController.listComments);
+router.get("/rule", optionalUser, commentController.rule);
 router.post("/", verifyToken, actAs("posts"), validateRequest(createSchema), commentController.addComment);
 router.delete("/:id", verifyToken, actAs("posts"), commentController.deleteComment);
 

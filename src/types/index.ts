@@ -265,6 +265,8 @@ export type OrderDoc = {
   checkoutUrl: string | null;
   courier: string | null;
   trackingNote: string | null;
+  // photos of the packed parcel, taken when it was shipped
+  parcelPhotos?: string[];
   refundedAmount: number;
   problem: OrderProblem | null;
   reviewed: boolean;

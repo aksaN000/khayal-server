@@ -25,6 +25,8 @@ export const confirmSchema = z.object({ sessionId: z.string({ error: "The checko
 export const shipSchema = z.object({
   courier: z.string({ error: "Name the courier" }).trim().min(2, "Name the courier, for example Pathao or RedX").max(60),
   trackingNote: z.string().trim().max(200, "Keep the tracking note under 200 characters").default(""),
+  // the buyer sees how the work was packed before it left
+  parcelPhotos: z.array(webLink).min(1, "Add a photo of the packed parcel").max(3, "You can add up to 3 photos"),
 });
 
 export const problemSchema = z.object({

@@ -102,6 +102,7 @@ async function promoteToSeller(req: Request, res: Response) {
   const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true });
   if (user) {
     await listingModel.reopenShopWorks(id);
+    await notificationModel.notify(id, "shop_opened", "The Khayal team opened a shop for you. You can add works from your dashboard.", "/dashboard/seller");
     await userModel.syncSellerSnapshot(user);
     await userModel.syncCommunity(user);
   }

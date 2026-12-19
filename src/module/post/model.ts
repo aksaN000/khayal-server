@@ -4,6 +4,7 @@ import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
 import { visibleCity } from "../../utils/privacy.js";
 import type { AppreciationDoc, AuthorSnapshot, ListingDoc, PostDoc, TargetType, UserDoc } from "../../types/index.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { ON_VIEW } from "../listing/model.js";
 
 const posts = () => getDB().collection<PostDoc>("posts");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -163,4 +164,10 @@ function customKinds(q: string | undefined, limit: number) {
     .toArray();
 }
 
-export const postModel = { aboutWork, customKinds, addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };
+// the works posts link to, as they are now and only while on view
+function linkedWorks(ids: ObjectId[]) {
+  if (!ids.length) return Promise.resolve([] as ListingDoc[]);
+  return getDB().collection<ListingDoc>("listings").find({ _id: { $in: ids }, ...ON_VIEW }, { projection: { title: 1, price: 1, status: 1, images: { $slice: 1 } } }).toArray();
+}
+
+export const postModel = { linkedWorks, aboutWork, customKinds, addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };

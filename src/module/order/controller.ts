@@ -108,7 +108,7 @@ async function getOne(req: Request, res: Response) {
 
 async function ship(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["seller"]);
-  sendResponse(res, { message: "Marked as shipped. The buyer has been told.", data: await shipOrder(order, req.body.courier, req.body.trackingNote, req.user!.actingFor?.personName) });
+  sendResponse(res, { message: "Marked as shipped. The buyer has been told.", data: await shipOrder(order, req.body.courier, req.body.trackingNote, req.body.parcelPhotos, req.user!.actingFor?.personName) });
 }
 
 async function deliver(req: Request, res: Response) {

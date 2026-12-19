@@ -70,7 +70,9 @@ try {
   check("payment visible to admin transactions", (await call("GET", `/payments?search=${o1.slice(-8)}`, T.admin)).body.data.items.length === 1);
   check("buyer cannot deliver before shipping -> 409", (await call("PATCH", `/orders/${o1}/deliver`, T.buyer)).status === 409);
   check("ship without courier -> 400", (await call("PATCH", `/orders/${o1}/ship`, T.seller, {})).status === 400);
-  check("artist ships -> shipped", (await call("PATCH", `/orders/${o1}/ship`, T.seller, { courier: "Pathao", trackingNote: "Tracking PT-1234" })).body.data?.status === "shipped");
+  check("shipping needs a photo of the packed parcel -> 400", (await call("PATCH", `/orders/${o1}/ship`, T.seller, { courier: "Pathao", trackingNote: "Tracking PT-1234" })).status === 400);
+  const shippedNow = await call("PATCH", `/orders/${o1}/ship`, T.seller, { courier: "Pathao", trackingNote: "Tracking PT-1234", parcelPhotos: ["https://i.ibb.co/abc/parcel.jpg"] });
+  check("artist ships -> shipped, with the parcel photo", shippedNow.body.data?.status === "shipped" && shippedNow.body.data.parcelPhotos?.length === 1);
   check("buyer cannot cancel after shipping -> 409", (await call("PATCH", `/orders/${o1}/cancel`, T.buyer)).status === 409);
   check("problem before delivery -> 409", (await call("POST", `/orders/${o1}/problem`, T.buyer, { reason: "The glass arrived cracked in one corner.", photos: ["https://example.com/p.jpg"] })).status === 409);
   check("buyer confirms delivery", (await call("PATCH", `/orders/${o1}/deliver`, T.buyer)).body.data?.status === "delivered");

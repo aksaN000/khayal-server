@@ -85,7 +85,28 @@ async function deleteComment(req: Request, res: Response) {
   if (!comment) throw new AppError(404, "This comment could not be found");
   if (req.user!.role !== "admin" && !comment.authorId.equals(req.user!.id)) throw new AppError(403, "You can only delete your own comments");
   const removed = await commentModel.remove(comment);
+  // when the team removes someone's comment, they are told
+  if (!comment.authorId.equals(req.user!.id)) await notificationModel.notify(comment.authorId, "content_hidden", `The Khayal team removed your comment: "${comment.text.slice(0, 80)}"`, "/dashboard");
   sendResponse(res, { message: removed > 1 ? "The comment and its replies were deleted" : "The comment was deleted" });
 }
 
-export const commentController = { addComment, listComments, deleteComment };
+// Whether the person looking can comment here, so the page shows the box or says why not before anything is written.
+async function rule(req: Request, res: Response) {
+  const targetId = toObjectId(req.query.targetId as string);
+  const type = req.query.targetType === "listing" ? "listing" : "post";
+  const target = targetId ? await targetInfo(type, targetId) : null;
+  const me = toObjectId(req.user?.id);
+  if (!target || !me || target.ownerId.equals(me)) return sendResponse(res, { message: "Comment rule", data: { canComment: true, reason: null } });
+  let reason: string | null = null;
+  if (await blockedBetween(me, target.ownerId)) reason = "You cannot comment here";
+  else if (type === "post") {
+    const owner = await commentModel.findAuthor(target.ownerId);
+    const rule = owner?.commentsFrom ?? "everyone";
+    if (rule === "nobody") reason = "Comments are turned off for this post";
+    if (rule === "following" && !(await commentModel.ownerFollows(target.ownerId, me))) reason = "Only people this artist follows can comment here";
+  }
+  sendResponse(res, { message: "Comment rule", data: { canComment: !reason, reason } });
+}
+
+export const commentController = {
+  rule, addComment, listComments, deleteComment };

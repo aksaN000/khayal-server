@@ -127,11 +127,11 @@ export async function cancelCheckout(order: OrderDoc, note: string) {
   return updated;
 }
 
-export async function shipOrder(order: OrderDoc, courier: string, trackingNote: string, byName?: string) {
+export async function shipOrder(order: OrderDoc, courier: string, trackingNote: string, parcelPhotos: string[], byName?: string) {
   const updated = await orderModel.transition(
     order._id,
     { status: "confirmed", paymentStatus: "paid" },
-    { status: "shipped", courier, trackingNote: trackingNote || null, shippedAt: new Date() },
+    { status: "shipped", courier, trackingNote: trackingNote || null, parcelPhotos, shippedAt: new Date() },
     event("shipped", `Shipped with ${courier}${trackingNote ? `. ${trackingNote}` : ""}`, "artist", byName),
   );
   if (!updated) throw new AppError(409, "Only paid orders that have not shipped yet can be marked shipped");
