@@ -11,6 +11,7 @@ const router = Router();
 
 router.get("/", listingController.getListings);
 router.get("/credits", listingController.getCredits);
+router.get("/spectrum", listingController.getSpectrum);
 router.get("/mine", verifyToken, actAs("works"), verifySeller, listingController.getMyListings);
 router.get("/admin/all", verifyToken, verifyAdmin, listingController.getAllForAdmin);
 router.get("/:id/similar", listingController.getSimilar);

@@ -90,6 +90,12 @@ async function getListings(req: Request, res: Response) {
   await paginate(res, query, { status, "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>, "Listings retrieved");
 }
 
+async function getSpectrum(_req: Request, res: Response) {
+  const items = await listingModel.findSpectrum({ status: "approved", "seller.suspended": { $ne: true }, customFor: null, "palette.0": { $exists: true } } as Filter<ListingDoc>);
+  const data = items.map((work) => ({ _id: work._id, title: work.title, image: work.images[0]?.url ?? null, palette: work.palette ?? [], colours: work.colours ?? [], by: work.seller?.businessName || work.seller?.name || null }));
+  sendResponse(res, { message: "Colour field retrieved", data });
+}
+
 async function getMyListings(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
   const base: Filter<ListingDoc> = { sellerId: toObjectId(req.user!.id)! };
@@ -321,6 +327,7 @@ export const listingController = { recordView,
   getListing,
   getCredits,
   getSimilar,
+  getSpectrum,
   createListing,
   updateListing,
   deleteListing,

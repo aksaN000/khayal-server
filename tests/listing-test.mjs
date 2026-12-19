@@ -63,6 +63,9 @@ try {
   const blues = (await call("GET", "/listings?colour=blue&limit=48")).body.data.items;
   check("the collection filters by colour", blues.length > 0 && blues.every((w) => w.colours?.includes("blue")));
   check("an unknown colour -> 400", (await call("GET", "/listings?colour=plaid")).status === 400);
+  const field = (await call("GET", "/listings/spectrum")).body.data;
+  check("the colour field lists public works with their palettes", Array.isArray(field) && field.length > 0 && field.every((w) => w.palette.length > 0 && w.palette.length <= 4 && typeof w.title === "string"));
+  check("the colour field leaves out works waiting for review", !field.some((w) => w._id === coloured.body.data._id));
   await db.collection("listings").deleteOne({ _id: new ObjectId(coloured.body.data._id) });
 
   check("pending listing hidden from public list", !(await call("GET", `/listings?category=${slug}`)).body.data.items.some((x) => x._id === id));

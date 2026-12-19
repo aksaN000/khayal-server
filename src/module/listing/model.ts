@@ -18,6 +18,15 @@ function findById(id: ObjectId) {
   return listings().findOne({ _id: id }, { projection: HIDDEN });
 }
 
+// every public work in a few fields, for the colour field (a bird's-eye view of the whole collection)
+function findSpectrum(filter: Filter<ListingDoc>) {
+  return listings()
+    .find(filter, { projection: { title: 1, images: { $slice: 1 }, palette: { $slice: 4 }, colours: 1, "seller.name": 1, "seller.businessName": 1 } })
+    .sort({ createdAt: -1 })
+    .limit(1000)
+    .toArray();
+}
+
 async function insert(doc: Omit<ListingDoc, "_id">) {
   const result = await listings().insertOne(doc as ListingDoc);
   return { ...doc, _id: result.insertedId };
@@ -69,4 +78,4 @@ function hasActiveHold(id: ObjectId) {
   return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
 }
 
-export const listingModel = { hasActiveHold, findMany, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, findMany, findSpectrum, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };

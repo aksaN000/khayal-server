@@ -21,7 +21,7 @@ Accounts and roles
 - In a studio's order history, each step a team member takes shows who did it, for example "By Nadia Rahman".
 - Collections: on any work, "Add to a collection" gathers it into a named set (for a room, a person or a mood). Collections live at Dashboard > Saved (/dashboard/user/saved), are private unless "Show on my profile" is switched on, and public ones appear on the person's profile with a shareable page.
 - How it was made: when an artist or studio links a post to one of their works (in the post composer), the work's page shows those posts as "How it was made", oldest first.
-- Browse by colour: the home page and the collection filters have nine colour swatches (red, earth, gold, green, teal, blue, violet, rose, ink and paper); /listings?colour=blue shows the blue works.
+- Browse by colour: the home page and the collection filters have nine colour swatches (red, earth, gold, green, teal, blue, violet, rose, ink and paper); /listings?colour=blue shows the blue works. The colour field (/colours, also under Art in the menu) shows every work as a tile of its colours, arranged around the colour wheel or from dark to light. The Colours tab of "Look closer" on a work links to more works in its colours.
 - Admins can switch the whole site between Demo (with sample artists, studios and the demo accounts) and Live (only real artists, works and accounts) from the admin overview.
 - Admins review verification and shop requests, review every new work before it goes live, curate shows and review shows proposed by artists and studios, and handle reports, problems and refunds.
 
