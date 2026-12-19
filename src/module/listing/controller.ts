@@ -19,6 +19,7 @@ import { getDB } from "../../config/db.js";
 import { accessOf, can } from "../../utils/studio.js";
 import { featuredFilter, realOnly } from "../site/model.js";
 import { coloursOf } from "../../utils/colour.js";
+import { visibleCity } from "../../utils/privacy.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -230,7 +231,7 @@ async function createListing(req: Request, res: Response) {
       name: seller.businessName ?? seller.name,
       image: seller.image ?? null,
       businessName: seller.businessName ?? null,
-      city: seller.city ?? null,
+      city: visibleCity(seller),
     },
     status: "pending",
     isFeatured: false,

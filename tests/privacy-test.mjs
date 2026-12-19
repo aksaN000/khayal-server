@@ -77,6 +77,20 @@ try {
   check("profiles are listed by default", (await call("GET", `/users/${id.a}/public`)).body.data.noIndex === false);
   await call("PATCH", "/users/me/settings", T.a, { noIndex: true });
   check("asking to stay out of search engines is passed to the page", (await call("GET", `/users/${id.a}/public`)).body.data.noIndex === true);
+
+  // a hidden city stays out of search
+  await call("PATCH", "/users/me", T.a, { city: `Hiddenpur${tag}` });
+  await call("PATCH", "/users/me/settings", T.a, { showCity: false });
+  const byCity = (await call("GET", `/users/directory?type=everyone&q=Hiddenpur${tag}`)).body.data.items;
+  check("a hidden city cannot be searched", !byCity.some((p) => p._id === String(id.a)), JSON.stringify(byCity.map((p) => p.name)));
+
+  // blocks reach appreciations too
+  await db.collection("user").updateOne({ _id: id.b }, { $set: { makesArt: true } });
+  const post = await call("POST", "/posts", T.b, { kind: "thought", caption: "A quiet thought about light, for the block test." });
+  await call("POST", `/users/${id.a}/block`, T.b);
+  check("someone blocked cannot appreciate the blocker's post -> 403", (await call("POST", "/appreciations/toggle", T.a, { targetType: "post", targetId: post.body.data?._id })).status === 403, JSON.stringify(post.body).slice(0, 160));
+  await call("DELETE", `/users/${id.a}/block`, T.b);
+  if (post.body.data?._id) await db.collection("posts").deleteOne({ _id: new ObjectId(post.body.data._id) });
 } catch (error) {
   check("no crash", false, error.stack);
 } finally {

@@ -210,6 +210,8 @@ export type SellerApplicationDoc = {
   businessName: string | null;
   businessDescription: string;
   nidOrDocument: string | null;
+  // set once the application is decided and the ID photo is removed from it
+  idChecked?: boolean;
   authorshipProof: string[];
   portfolioUrl: string | null;
   status: ApplicationStatus;
@@ -300,6 +302,8 @@ export type ReviewDoc = {
   sellerId: ObjectId;
   listingId: ObjectId;
   listing: { title: string; image: string };
+  // a review of a custom piece: shown without the piece, which only its person may see
+  custom?: boolean;
   rating: number;
   comment: string;
   isHidden: boolean;

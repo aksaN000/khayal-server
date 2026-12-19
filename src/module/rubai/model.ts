@@ -2,6 +2,7 @@ import type { Document, Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { CategoryDoc, ListingDoc } from "../../types/index.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { isLive } from "../site/model.js";
 
 export const VECTOR_INDEX = "listing_vectors";
 export const EMBED_DIMS = 768;
@@ -80,6 +81,9 @@ async function search(input: SearchInput) {
     if (input.minPrice || input.maxPrice) vectorFilter.price = { ...(input.minPrice ? { $gte: input.minPrice } : {}), ...(input.maxPrice ? { $lte: input.maxPrice } : {}) };
     if (typeof input.framed === "boolean") vectorFilter.framed = input.framed;
     if (input.kind) vectorFilter.kind = input.kind;
+    if (input.colour) vectorFilter.colours = input.colour;
+    // Live mode hides every sample work, so they are left out before the nearest works are chosen, not after
+    if (await isLive()) vectorFilter.seed = { $ne: true };
     try {
       const rows = await listings()
         .aggregate([
@@ -128,7 +132,7 @@ function listCategories() {
 
 function needsEmbedding(limit: number) {
   return listings()
-    .find({ status: { $in: ["approved", "sold"] }, customFor: null, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: EMBED_VERSION } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
+    .find({ status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true }, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: EMBED_VERSION } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
     .limit(limit)
     .toArray();
 }
@@ -146,25 +150,28 @@ function saveEmbedding(id: ObjectId, embedding: number[]) {
   return listings().updateOne({ _id: id }, { $set: { embedding, embeddingModel: EMBED_VERSION } });
 }
 
+// the fields vector search can narrow by before it picks the nearest works
+const VECTOR_DEFINITION = {
+  fields: [
+    { type: "vector", path: "embedding", numDimensions: EMBED_DIMS, similarity: "cosine" },
+    ...["status", "price", "category.slug", "framed", "kind", "colours", "seed"].map((path) => ({ type: "filter", path })),
+  ],
+};
+
+// creates the index, or brings an older one up to the current definition (Atlas keeps serving the old one while it rebuilds)
 async function ensureVectorIndex() {
   const collection = listings();
-  const existing = await collection.listSearchIndexes(VECTOR_INDEX).toArray();
-  if (existing.length) return String((existing[0] as { status?: string }).status ?? "READY");
-  await collection.createSearchIndex({
-    name: VECTOR_INDEX,
-    type: "vectorSearch",
-    definition: {
-      fields: [
-        { type: "vector", path: "embedding", numDimensions: EMBED_DIMS, similarity: "cosine" },
-        { type: "filter", path: "status" },
-        { type: "filter", path: "price" },
-        { type: "filter", path: "category.slug" },
-        { type: "filter", path: "framed" },
-        { type: "filter", path: "kind" },
-      ],
-    },
-  });
-  return "BUILDING";
+  const [existing] = (await collection.listSearchIndexes(VECTOR_INDEX).toArray()) as { status?: string; latestDefinition?: { fields?: { path: string }[] } }[];
+  if (!existing) {
+    await collection.createSearchIndex({ name: VECTOR_INDEX, type: "vectorSearch", definition: VECTOR_DEFINITION });
+    return "BUILDING";
+  }
+  const paths = new Set((existing.latestDefinition?.fields ?? []).map((field) => field.path));
+  if (VECTOR_DEFINITION.fields.some((field) => !paths.has(field.path))) {
+    await collection.updateSearchIndex(VECTOR_INDEX, VECTOR_DEFINITION);
+    return "UPDATING";
+  }
+  return String(existing.status ?? "READY");
 }
 
 export const rubaiModel = { search, findPublic, findDetail, listCategories, needsEmbedding, saveEmbedding, ensureVectorIndex, embeddingText };

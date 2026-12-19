@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { UserDoc } from "../../types/index.js";
+import { VISIBLE_CITY } from "../../utils/privacy.js";
 
 const users = () => getDB().collection<UserDoc>("user");
 
@@ -14,7 +15,7 @@ const PUBLIC_FIELDS = {
   businessName: 1,
   businessDescription: 1,
   bio: 1,
-  city: 1,
+  city: VISIBLE_CITY,
   portfolioUrl: 1,
   followerCount: 1,
   createdAt: 1,

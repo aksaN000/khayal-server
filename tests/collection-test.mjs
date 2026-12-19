@@ -50,6 +50,14 @@ try {
   const demoMade = await call("POST", "/collections", demo, { name: "A visitor's list", public: true });
   check("a shared demo account's collections stay private", demoMade.status === 201 && demoMade.body.data.public === false);
   await db.collection("collections").deleteOne({ _id: new ObjectId(demoMade.body.data._id) });
+  const seededPublic = await db.collection("collections").findOne({ public: true, seed: true, ownerId: (await db.collection("user").findOne({ email: "demo.user@khayal.art" }))?._id });
+  if (seededPublic) check("a demo account cannot reword its public collection -> 403", (await call("PATCH", `/collections/${seededPublic._id}`, demo, { name: "Written by a visitor" })).status === 403);
+  // a card counts only the works its page can show
+  const hiddenWork = works[1]._id;
+  await db.collection("listings").updateOne({ _id: new ObjectId(hiddenWork) }, { $set: { status: "pending" } });
+  const card = (await call("GET", "/collections/mine", A)).body.data.find((c) => c._id === id);
+  await db.collection("listings").updateOne({ _id: new ObjectId(hiddenWork) }, { $set: { status: "approved" } });
+  check("a card counts only works on view", card?.count === 0, JSON.stringify(card));
   check("delete it", (await call("DELETE", at(), A)).status === 200 && !(await db.collection("collections").findOne({ _id: new ObjectId(id) })));
 } catch (error) {
   check("no crash", false, error.stack);

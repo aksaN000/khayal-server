@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
+import { ON_VIEW } from "../listing/model.js";
 
 const users = () => getDB().collection<UserDoc>("user");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -10,9 +11,10 @@ async function getIds(userId: ObjectId) {
   return user?.wishlist ?? [];
 }
 
+// saved works that are still on view; anything taken down or hidden by Live mode simply drops out of the list
 function findListings(ids: ObjectId[]) {
   return listings()
-    .find({ _id: { $in: ids } }, { projection: { seed: 0, hold: 0, embedding: 0, embeddingModel: 0 } })
+    .find({ _id: { $in: ids }, ...ON_VIEW }, { projection: { seed: 0, holds: 0, rejectionReason: 0, embedding: 0, embeddingModel: 0 } })
     .toArray();
 }
 

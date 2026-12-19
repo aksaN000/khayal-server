@@ -13,7 +13,7 @@ import { feedQuerySchema, kindsQuery } from "./validation.js";
 
 async function decorate(rows: PostDoc[], viewer: ObjectId | null) {
   const ids = rows.map((row) => row._id);
-  const [mine, tops, follows] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids), viewer ? followModel.followingIds(viewer) : []]);
+  const [mine, tops, follows] = await Promise.all([postModel.appreciatedBy(viewer, "post", ids), postModel.topComments(ids, await blockSet(viewer)), viewer ? followModel.followingIds(viewer) : []]);
   const top = new Map(tops.map((row) => [String(row._id), row.first]));
   const followed = new Set(follows.map(String));
   return rows.map((row) => ({

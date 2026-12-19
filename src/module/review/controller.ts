@@ -15,7 +15,8 @@ import { realOnly } from "../site/model.js";
 import { sellerKind } from "../../utils/artist.js";
 
 // Public pages never carry the reviewer's account id, so a review signed "A collector in Dhaka" stays that way.
-const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) => review;
+const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) =>
+  review.custom ? { ...review, listingId: null, listing: { title: "A custom piece, made for them", image: "" } } : review;
 
 const meta = (page: number, limit: number, total: number) => ({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
 
@@ -28,6 +29,7 @@ async function createReview(req: Request, res: Response) {
   const seller = await orderModel.findUser(order.sellerId);
   if (seller?.kind === "studio" && accessOf(seller, order.buyerId)) throw new AppError(409, "You are part of this studio now, so you cannot review it");
 
+  const custom = Boolean((await orderModel.findListing(order.listingId))?.customFor);
   const reviewer = await orderModel.findUser(order.buyerId);
   const shown = reviewer ? reviewerShown(reviewer) : { name: req.user!.name, image: null };
   const now = new Date();
@@ -40,6 +42,7 @@ async function createReview(req: Request, res: Response) {
       sellerId: order.sellerId,
       listingId: order.listingId,
       listing: { title: order.listing.title, image: order.listing.image },
+      custom,
       rating: req.body.rating,
       comment: req.body.comment,
       isHidden: false,

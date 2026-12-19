@@ -69,7 +69,10 @@ async function review(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid application id");
   const approve = req.body.decision === "approve";
+  // the ID photo is only needed for the decision, so it does not stay on the application
   const application = await applicationModel.decide(id, {
+    nidOrDocument: null,
+    idChecked: true,
     status: approve ? "approved" : "rejected",
     rejectionReason: approve ? null : req.body.reason,
     reviewedBy: toObjectId(req.user!.id),

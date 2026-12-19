@@ -19,3 +19,6 @@ export async function blockedBetween(a: ObjectId, b: ObjectId) {
 }
 
 export const visibleCity = (user: Pick<UserDoc, "city" | "showCity">) => (user.showCity === false ? null : (user.city ?? null));
+
+// the same rule inside a database projection
+export const VISIBLE_CITY = { $cond: [{ $eq: ["$showCity", false] }, null, "$city"] };

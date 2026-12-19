@@ -104,6 +104,8 @@ async function updateSettings(req: Request, res: Response) {
   let removed = 0;
   if (rest.hidden && !current.hidden) removed = await followModel.removeAllFor(id);
   if (rest.hidden !== undefined || rest.showCity !== undefined || rest.reviewsAs !== undefined) await userModel.syncCommunity(user);
+  // works carry the seller's city too
+  if (rest.showCity !== undefined) await userModel.syncSellerSnapshot(user);
   const fresh = removed ? await userModel.findById(id) : user;
   sendResponse(res, { message: removed ? `Settings saved. ${removed} follow connection${removed === 1 ? " was" : "s were"} removed.` : "Settings saved", data: fresh });
 }

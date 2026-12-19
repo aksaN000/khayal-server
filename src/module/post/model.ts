@@ -130,11 +130,12 @@ async function appreciatedBy(userId: ObjectId | null, targetType: TargetType, id
   return new Set(rows.map((row) => String(row.targetId)));
 }
 
-function topComments(ids: ObjectId[]) {
+// the first comment under each post, leaving out people the viewer has blocked or who blocked them
+function topComments(ids: ObjectId[], blocked: ObjectId[] = []) {
   return getDB()
     .collection("comments")
     .aggregate([
-      { $match: { targetType: "post", targetId: { $in: ids }, parentId: null, isHidden: { $ne: true }, authorBanned: { $ne: true } } },
+      { $match: { targetType: "post", targetId: { $in: ids }, parentId: null, isHidden: { $ne: true }, authorBanned: { $ne: true }, ...(blocked.length ? { authorId: { $nin: blocked } } : {}) } },
       { $sort: { createdAt: 1 } },
       { $group: { _id: "$targetId", first: { $first: { author: "$author.name", text: "$text" } } } },
     ])

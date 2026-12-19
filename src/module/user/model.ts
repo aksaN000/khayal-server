@@ -5,6 +5,7 @@ import { CARD_FIELDS } from "../../utils/artist.js";
 import { identityOf } from "../post/model.js";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { visibleCity } from "../../utils/privacy.js";
 
 const users = () => getDB().collection<UserDoc>("user");
 const listings = () => getDB().collection<ListingDoc>("listings");
@@ -27,7 +28,7 @@ function syncSellerSnapshot(user: UserDoc) {
         "seller.name": user.businessName ?? user.name,
         "seller.image": user.image ?? null,
         "seller.businessName": user.businessName ?? null,
-        "seller.city": user.city ?? null,
+        "seller.city": visibleCity(user),
         "seller.suspended": Boolean(user.isBanned),
       },
     },
@@ -159,6 +160,9 @@ async function eraseData(id: ObjectId) {
     db.collection("reports").updateMany({ reporterId: id }, { $set: { "reporter.name": "Former member" } }),
     db.collection("orders").updateMany({ buyerId: id }, { $set: { buyer: { name: "Former member", email: "" }, "shippingAddress.name": "Former member", "shippingAddress.phone": "", "shippingAddress.address": "" } }),
     db.collection("reviews").updateMany({ reviewerId: id }, { $set: { reviewer: { name: "Former collector", image: null } } }),
+    // what studios show about the person: "Made by" credits are taken off, posts they wrote for a studio keep the post without the name
+    db.collection("listings").updateMany({ "credit.userId": id }, { $set: { credit: null } }),
+    db.collection("posts").updateMany({ "postedBy.id": id }, { $set: { "postedBy.name": "Former member" } }),
     users().updateMany({ blocked: id }, { $pull: { blocked: id } }),
   ]);
   await recount(touched);
@@ -191,7 +195,8 @@ function directoryFilter(query: { q?: string; type: "artists" | "studios" | "eve
   if (query.verified) and.push({ $or: [{ artistVerified: true }, SHOP_FILTER] });
   if (query.q) {
     const pattern = new RegExp(escapeRegex(query.q), "i");
-    and.push({ $or: [{ name: pattern }, { businessName: pattern }, { city: pattern }, { bio: pattern }] });
+    // a hidden city is not searchable either
+    and.push({ $or: [{ name: pattern }, { businessName: pattern }, { city: pattern, showCity: { $ne: false } }, { bio: pattern }] });
   }
   return { $and: and };
 }

@@ -6,6 +6,9 @@ const HIDDEN = { seed: 0, embedding: 0, embeddingModel: 0, holds: 0 } as const;
 
 const listings = () => getDB().collection<ListingDoc>("listings");
 
+// a work anyone may see: live or sold, not a private custom piece, from a seller who is not suspended (Live mode suspends the samples)
+export const ON_VIEW: Filter<ListingDoc> = { status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } };
+
 async function findMany(filter: Filter<ListingDoc>, sort: Sort, skip: number, limit: number) {
   const [items, total] = await Promise.all([
     listings().find(filter, { projection: HIDDEN }).sort(sort).skip(skip).limit(limit).toArray(),

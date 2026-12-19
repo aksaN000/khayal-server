@@ -14,8 +14,8 @@ import { collectionModel, MAX_COLLECTIONS, MAX_WORKS } from "./model.js";
 const meOf = (req: Request) => toObjectId(req.user!.id)!;
 
 async function cards(list: CollectionDoc[]) {
-  const covers = await collectionModel.coversOf(list);
-  return list.map((c, i) => ({ _id: String(c._id), name: c.name, note: c.note, public: c.public, count: c.workIds.length, covers: covers[i], updatedAt: c.updatedAt }));
+  const summaries = await collectionModel.summariesOf(list);
+  return list.map((c, i) => ({ _id: String(c._id), name: c.name, note: c.note, public: c.public, count: summaries[i].count, covers: summaries[i].covers, updatedAt: c.updatedAt }));
 }
 
 async function own(req: Request) {
@@ -47,7 +47,12 @@ async function update(req: Request, res: Response) {
   const found = await own(req);
   const user = await userModel.findById(found.ownerId);
   const change = { ...req.body };
-  if (user && isDemo(user) && change.public) throw new AppError(403, "Collections made with a shared demo account stay private");
+  if (user && isDemo(user)) {
+    if (change.public) throw new AppError(403, "Collections made with a shared demo account stay private");
+    // every visitor can write as a demo account, so the words of a collection already public stay as seeded
+    const rewording = ("name" in change && change.name !== found.name) || ("note" in change && change.note !== found.note);
+    if (found.public && change.public !== false && rewording) throw new AppError(403, "A shared demo account cannot change the words of a public collection. Make it private first.");
+  }
   const updated = await collectionModel.update(found._id, change);
   sendResponse(res, { message: "Saved", data: (await cards([updated!]))[0] });
 }
@@ -100,8 +105,9 @@ async function ofPerson(req: Request, res: Response) {
   const owner = id ? await userModel.findById(id) : null;
   const viewer = toObjectId(req.user?.id);
   if (!owner || owner.isBanned || owner.hidden || (viewer && (await blockedBetween(viewer, owner._id)))) return sendResponse(res, { message: "Collections", data: [] });
-  const list = (await collectionModel.ofOwner(owner._id, true)).filter((c) => c.workIds.length > 0);
-  sendResponse(res, { message: "Collections", data: await cards(list) });
+  // a public collection whose works are all off view has nothing to show on a profile
+  const list = await cards(await collectionModel.ofOwner(owner._id, true));
+  sendResponse(res, { message: "Collections", data: list.filter((card) => card.count > 0) });
 }
 
 export const collectionController = { mine, create, update, remove, addWork, removeWork, getOne, ofPerson };

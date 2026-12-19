@@ -3,6 +3,7 @@ import { getDB } from "../../config/db.js";
 import type { FollowDoc, UserDoc } from "../../types/index.js";
 import { CARD_FIELDS } from "../../utils/artist.js";
 import { VECTOR_INDEX } from "../rubai/model.js";
+import { VISIBLE_CITY } from "../../utils/privacy.js";
 
 const follows = () => getDB().collection<FollowDoc>("follows");
 const users = () => getDB().collection<UserDoc>("user");
@@ -62,7 +63,7 @@ function followerIds(followingId: ObjectId, limit: number) {
 
 async function listPeople(ids: ObjectId[]) {
   return users()
-    .find({ _id: { $in: ids }, isBanned: { $ne: true } }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, city: 1, followerCount: 1 } })
+    .find({ _id: { $in: ids }, isBanned: { $ne: true } }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, city: VISIBLE_CITY, followerCount: 1 } })
     .toArray();
 }
 
@@ -75,7 +76,7 @@ async function suggestions(userId: ObjectId | null, exclude: ObjectId[], limit: 
         $project: {
           name: 1,
           image: 1,
-          city: 1,
+          city: VISIBLE_CITY,
           hasShop: { $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] },
           businessName: { $cond: [{ $and: [{ $eq: ["$role", "seller"] }, { $eq: ["$sellerStatus", "approved"] }] }, "$businessName", null] },
           followerCount: { $ifNull: ["$followerCount", 0] },

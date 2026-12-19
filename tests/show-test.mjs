@@ -59,6 +59,9 @@ try {
   const R = await token(artistEmail);
   check("an unverified artist cannot curate -> 403", (await call("POST", "/shows/mine", R, base)).status === 403);
   await db.collection("user").updateOne({ email: artistEmail }, { $set: { artistVerified: true, makesArt: true } });
+  // a proposal cannot reach works that are not on view, such as another artist's work waiting for review
+  const hidden = await db.collection("listings").findOne({ status: "pending" }, { projection: { _id: 1 } });
+  if (hidden) check("a proposal with someone else's hidden work -> 400", (await call("POST", "/shows/mine", R, { ...base, workIds: [...works.slice(0, 2), String(hidden._id)] })).status === 400);
   const proposal = await call("POST", "/shows/mine", R, { ...base, submit: true, curator: "Someone else", published: true });
   check("a verified artist proposes a show -> 201, waiting for review", proposal.status === 201 && proposal.body.data.status === "pending" && proposal.body.data.published === false);
   check("the curator is the artist, whatever they send", proposal.body.data.curator !== "Someone else");

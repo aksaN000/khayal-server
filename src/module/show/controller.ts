@@ -70,7 +70,7 @@ async function getShow(req: Request, res: Response) {
   const mine = Boolean(me && show && (await curates(show, me)));
   if (!show || (!show.published && !admin && !mine)) throw new AppError(404, "This show could not be found");
   const [works, curatorAccount, reminded, reminders] = await Promise.all([
-    showModel.worksFor(show.workIds, admin || mine),
+    showModel.worksFor(show.workIds, admin ? "admin" : mine ? show.curatorId : null),
     show.curatorId ? showModel.curatorOf(show.curatorId) : null,
     me ? showModel.reminded(show._id, me) : false,
     showModel.reminderCount(show._id),
@@ -190,11 +190,14 @@ async function myShows(req: Request, res: Response) {
   sendResponse(res, { message: "Your shows", data: rows });
 }
 
+const NOT_HANGABLE = "A show can hang works on public view and your own works. Remove the others and try again.";
+
 async function propose(req: Request, res: Response) {
   const account = await curatorAccount(req);
   const { submit, ...body } = req.body;
   const now = new Date();
   const status: ShowStatus = submit ? "pending" : "draft";
+  if (!(await showModel.allHangable(ids(body.workIds), account._id))) throw new AppError(400, NOT_HANGABLE);
   const data = await showModel.create({
     ...body,
     slug: await uniqueSlug(body.title),
@@ -216,7 +219,10 @@ async function editProposal(req: Request, res: Response) {
   const current = await ownShow(req, account);
   const { submit, ...body } = req.body;
   const changes: Partial<ShowDoc> = { ...body, curator: account.name };
-  if (body.workIds) changes.workIds = ids(body.workIds);
+  if (body.workIds) {
+    changes.workIds = ids(body.workIds);
+    if (!(await showModel.allHangable(changes.workIds, account._id))) throw new AppError(400, NOT_HANGABLE);
+  }
   if (body.title && body.title !== current.title) changes.slug = await uniqueSlug(body.title, String(current._id));
   if (submit !== undefined) changes.status = submit ? "pending" : "draft";
   if (changes.status === "pending") changes.reviewNote = null;

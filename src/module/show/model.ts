@@ -1,6 +1,7 @@
 import type { Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { ListingDoc, ShowDoc, ShowReminderDoc, ShowStatus, UserDoc } from "../../types/index.js";
+import { ON_VIEW } from "../listing/model.js";
 
 export type ShowState = "upcoming" | "on-view" | "past";
 
@@ -61,12 +62,22 @@ function remove(id: ObjectId) {
   return shows().deleteOne({ _id: id });
 }
 
-async function worksFor(ids: ObjectId[], includeHidden = false) {
+
+// what a show can hang: works on public view, plus the curator's own works while the show is still being prepared
+const hangable = (curatorId: ObjectId | null): Filter<ListingDoc> => (curatorId ? { $or: [ON_VIEW, { sellerId: curatorId, customFor: null }] } : ON_VIEW);
+
+// everyone sees the works on view; the curator also sees their own unfinished ones, and the Khayal team sees all
+async function worksFor(ids: ObjectId[], viewer: "admin" | ObjectId | null = null) {
   const rows = await listings()
-    .find({ _id: { $in: ids }, ...(includeHidden ? {} : { status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }) }, { projection: WORK_FIELDS })
+    .find({ _id: { $in: ids }, ...(viewer === "admin" ? {} : hangable(viewer)) }, { projection: WORK_FIELDS })
     .toArray();
   const order = new Map(ids.map((id, index) => [String(id), index]));
   return rows.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
+}
+
+// a proposal may only name works it is allowed to hang
+async function allHangable(ids: ObjectId[], curatorId: ObjectId) {
+  return (await listings().countDocuments({ _id: { $in: ids }, ...hangable(curatorId) })) === new Set(ids.map(String)).size;
 }
 
 function countLive(ids: ObjectId[]) {
@@ -121,4 +132,4 @@ async function involving(id: ObjectId) {
     .toArray();
 }
 
-export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive, byCurator, curatorOf, toggleReminder, reminded, reminderCount, claimOpened, takeReminders, involving };
+export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive, allHangable, byCurator, curatorOf, toggleReminder, reminded, reminderCount, claimOpened, takeReminders, involving };
