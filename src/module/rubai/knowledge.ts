@@ -32,7 +32,7 @@ Works, editions and prices
 - A fine-art (giclee) print uses archival pigment inks on heavy cotton paper. Framed works come in natural wood with a mat and glazing. Unframed prints ship flat between boards.
 - Condition labels: "Fresh from the studio" (never owned), "Pre-owned, as new", "Pre-owned, shows age", "Restored".
 - The price shown is for the work; the delivery fee is added at checkout. Khayal keeps a 12% fee from the price of the work.
-- Every work page has "Look closer": zoom into fine detail, see it on a wall at true scale, and see its colour palette.
+- Every work page has "Look closer": zoom into fine detail, see it on a wall at true scale, see its colour palette, or take a "Slow look", a guided two minutes with eight quiet questions while the view moves gently across the picture (Space pauses).
 
 Collecting and orders
 - Checkout: confirm the delivery address and pay by card through Stripe. Local payments (bKash, Nagad, Rocket and local cards through SSLCommerz) are being connected. The site runs in test mode, so no real money moves; the test card is 4242 4242 4242 4242 with any future date and any security code.
