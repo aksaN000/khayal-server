@@ -56,7 +56,7 @@ function remove(id: ObjectId) {
 
 function recentPublic(limit: number) {
   return reviews()
-    .find({ isHidden: { $ne: true }, rating: { $gte: 4 }, comment: { $ne: "" } })
+    .find({ isHidden: { $ne: true }, reviewerBanned: { $ne: true }, rating: { $gte: 4 }, comment: { $ne: "" } })
     .sort({ createdAt: -1 })
     .limit(limit)
     .toArray();

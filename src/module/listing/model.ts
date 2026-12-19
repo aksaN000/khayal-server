@@ -42,6 +42,11 @@ async function weekPick() {
   return doc && Date.now() - doc.at.getTime() < WEEK_MS ? doc.listingId : null;
 }
 
+// taking the star off the work of the week ends the pick too, so the home page goes back to its own choice
+function clearWeekPick(listingId: ObjectId) {
+  return meta().deleteOne({ _id: WEEK, listingId });
+}
+
 function setWeekPick(listingId: ObjectId) {
   return meta().updateOne({ _id: WEEK }, { $set: { listingId, at: new Date() } }, { upsert: true });
 }
@@ -77,15 +82,18 @@ function incrementViews(id: ObjectId) {
 // public works most looked at in the last seven days, with that week's count
 async function findTrending(filter: Filter<ListingDoc>, limit: number) {
   const since = new Date(Date.now() - 7 * DAY_MS);
-  const counts = await views()
-    .aggregate<{ _id: ObjectId; week: number }>([{ $match: { day: { $gte: since } } }, { $group: { _id: "$listingId", week: { $sum: "$n" } } }, { $sort: { week: -1, _id: -1 } }, { $limit: limit * 5 }])
+  // works that are not on view (a Live site's hidden samples, say) drop out before the top ones are picked
+  const rows = await views()
+    .aggregate<{ week: number; work: ListingDoc }>([
+      { $match: { day: { $gte: since } } },
+      { $group: { _id: "$listingId", week: { $sum: "$n" } } },
+      { $lookup: { from: "listings", let: { id: "$_id" }, pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$id"] } } }, { $match: filter }, { $project: HIDDEN }], as: "work" } },
+      { $unwind: "$work" },
+      { $sort: { week: -1, _id: -1 } },
+      { $limit: limit },
+    ])
     .toArray();
-  if (!counts.length) return [];
-  const works = new Map((await listings().find({ ...filter, _id: { $in: counts.map((row) => row._id) } }, { projection: HIDDEN }).toArray()).map((work) => [String(work._id), work]));
-  return counts
-    .filter((row) => works.has(String(row._id)))
-    .slice(0, limit)
-    .map((row) => ({ ...works.get(String(row._id))!, weekViews: row.week }));
+  return rows.map((row) => ({ ...row.work, weekViews: row.week }));
 }
 
 function countOrders(id: ObjectId) {
@@ -128,4 +136,4 @@ function reopenShopWorks(sellerId: ObjectId) {
   return listings().updateMany({ sellerId, shopClosed: true }, [{ $set: { status: "$hiddenFrom", rejectionReason: null, updatedAt: new Date() } }, { $unset: ["hiddenFrom", "shopClosed"] }]);
 }
 
-export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, weekPick, setWeekPick, clearWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };

@@ -350,6 +350,8 @@ async function seed() {
   // seeding brings sample accounts back; a live site keeps them hidden
   if ((await siteMode()) === "live") console.log(`Live mode: ${(await applySiteMode("live")).accounts} sample accounts hidden again.`);
 
+  // the sample dates were just written from today, so the nightly shift starts counting from now
+  await db.collection<{ _id: string; at: Date }>("meta").updateOne({ _id: "sample-clock" }, { $set: { at: new Date(now) } }, { upsert: true });
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }
 

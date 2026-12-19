@@ -47,6 +47,13 @@ export async function saveFeaturedFor(value: FeaturedFor) {
   featuredCached = { value, until: Date.now() + TTL };
 }
 
+// whether one work is featured right now, by the same rule as the filter below
+export async function featuredNowOf() {
+  const week = (await featuredFor()) === "week";
+  const since = Date.now() - FEATURE_DAYS * 24 * 60 * 60 * 1000;
+  return (work: { isFeatured?: boolean; featuredAt?: Date | null }) => Boolean(work.isFeatured && (!week || (work.featuredAt && work.featuredAt.getTime() >= since)));
+}
+
 // what "featured" means right now, for every query that lists featured works
 export async function featuredFilter() {
   return (await featuredFor()) === "week" ? { isFeatured: true, featuredAt: { $gte: new Date(Date.now() - FEATURE_DAYS * 24 * 60 * 60 * 1000) } } : { isFeatured: true };

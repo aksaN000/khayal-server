@@ -1,3 +1,4 @@
+import { env } from "../../config/env.js";
 export const PLATFORM_FACTS = `
 SITE GUIDE. These are the real rules and places on Khayal. Quote them accurately, give the page or menu path when someone asks where to do something, and do not add rules that are not here.
 
@@ -88,12 +89,12 @@ Framing and sizing tips
 - Light, airy works suit bedrooms; strong contrast suits living rooms; small works can be grouped.
 `;
 
-// In Live mode the sample studios, demo accounts and test payments are gone, so Rubai stops mentioning them.
+// In Live mode the sample studios and demo accounts are gone, so Rubai stops mentioning them. Test payments follow the
+// Stripe key itself (as GET /site does), so the test card is mentioned only while payments really are in test mode.
 const SAMPLE_LINE = /demo account|shared demo|sample (studio|work|artist|shop|print)|demo explorer/i;
-export function siteGuide(live: boolean) {
-  if (!live) return PLATFORM_FACTS;
+export function siteGuide(live: boolean, testPayments = !env.stripeKey().startsWith("sk_live_")) {
   return PLATFORM_FACTS.split("\n")
-    .filter((line) => !SAMPLE_LINE.test(line))
-    .map((line) => line.replace(/ The site runs in test mode, so no real money moves; the test card is [^.]*\./, ""))
+    .filter((line) => !live || !SAMPLE_LINE.test(line))
+    .map((line) => (testPayments ? line : line.replace(/ The site runs in test mode, so no real money moves; the test card is [^.]*\./, "")))
     .join("\n");
 }

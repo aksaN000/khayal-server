@@ -55,7 +55,7 @@ async function syncCommunity(user: UserDoc) {
   const self = identityOf(user, "self");
   const studio = identityOf(user, "studio");
   await Promise.all([
-    getDB().collection("reviews").updateMany({ reviewerId: user._id }, { $set: { reviewer: reviewerShown(user) } }),
+    getDB().collection("reviews").updateMany({ reviewerId: user._id }, { $set: { reviewer: reviewerShown(user), reviewerBanned: banned } }),
     getDB().collection("listings").updateMany({ "credit.userId": user._id }, { $set: { "credit.name": user.name } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: "studio" }, { $set: { author: studio, authorBanned: banned, authorHidden: hidden } }),
     getDB().collection("posts").updateMany({ authorId: user._id, postedAs: { $ne: "studio" } }, { $set: { author: self, authorBanned: banned, authorHidden: hidden } }),
@@ -66,6 +66,11 @@ async function syncCommunity(user: UserDoc) {
       .collection("comments")
       .updateMany({ authorId: user._id, "author.asStudio": { $ne: true } }, { $set: { "author.name": self.name, "author.image": self.image, "author.isArtist": self.isArtist, authorBanned: banned } }),
   ]);
+}
+
+// an admin's own decision about an account, which switching Demo and Live never undoes
+function clearSampleHidden(id: ObjectId) {
+  return users().updateOne({ _id: id }, { $unset: { sampleHidden: 1 } });
 }
 
 async function setBanned(id: ObjectId, isBanned: boolean) {
@@ -236,4 +241,4 @@ function isFollowing(followerId: ObjectId, followingId: ObjectId) {
   return getDB().collection("follows").countDocuments({ followerId, followingId }, { limit: 1 }).then(Boolean);
 }
 
-export const userModel = { openOrderCount, eraseData, directoryFilter, exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };
+export const userModel = { clearSampleHidden, openOrderCount, eraseData, directoryFilter, exportFor, addBlock, removeBlock, cardsByIds, directory, isFollowing, findById, updateById, syncSellerSnapshot, syncCommunity, setBanned, findMany, activity };

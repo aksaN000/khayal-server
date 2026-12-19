@@ -86,6 +86,7 @@ async function resolveReport(req: Request, res: Response) {
   if (!authorId) throw new AppError(400, "There is no account to ban for this report");
   if (authorId.equals(req.user!.id)) throw new AppError(400, "You cannot ban yourself");
   await userModel.setBanned(authorId, true);
+  await userModel.clearSampleHidden(authorId);
   await reportModel.resolveAll(report.targetType, report.targetId, { ...done, status: "actioned", action: "banned" });
   sendResponse(res, {
     message: report.snapshot.writerId

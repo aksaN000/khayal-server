@@ -87,6 +87,7 @@ async function setBan(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid user id");
   if (req.params.id === req.user!.id) throw new AppError(400, "You cannot suspend your own account");
   const user = await userModel.setBanned(id, req.body.isBanned);
+  await userModel.clearSampleHidden(id);
   if (user) auditAs(res, user.businessName ?? user.name, `/people/${String(id)}`);
   sendResponse(res, { message: req.body.isBanned ? "The account is suspended and its works are hidden" : "The account is active again", data: user });
 }

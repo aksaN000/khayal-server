@@ -9,6 +9,7 @@ import { slugify } from "../../utils/slugify.js";
 import { notificationModel } from "../notification/model.js";
 import { userModel } from "../user/model.js";
 import { type ShowState, showModel, stateOf, statusOf } from "./model.js";
+import { realOnly } from "../site/model.js";
 
 async function summary(show: ShowDoc) {
   const works = await showModel.worksFor(show.workIds.slice(0, 4));
@@ -47,7 +48,7 @@ export async function sendOpeningReminders(now = new Date()) {
 async function getShows(req: Request, res: Response) {
   await sendOpeningReminders();
   const admin = req.user?.role === "admin" && req.query.all === "true";
-  const rows = await Promise.all((await showModel.list(admin ? {} : { published: true })).map(summary));
+  const rows = await Promise.all((await showModel.list(admin ? await realOnly() : { published: true })).map(summary));
   const group = (state: ShowState) => rows.filter((row) => row.state === state);
   sendResponse(res, {
     message: "Shows",
@@ -133,7 +134,12 @@ async function updateShow(req: Request, res: Response) {
   const changes: Partial<ShowDoc> = { ...req.body };
   if (req.body.workIds) changes.workIds = ids(req.body.workIds);
   if (req.body.title && req.body.title !== current.title) changes.slug = await uniqueSlug(req.body.title, String(id));
-  if (req.body.published !== undefined && req.body.status === undefined) changes.status = req.body.published ? "published" : "draft";
+  // taking down a show an artist or studio curated sends it back to them with a note, so it stays in both lists
+  if (req.body.published === false && req.body.status === undefined && current.curatorId && statusOf(current) === "published") {
+    changes.status = "rejected";
+    changes.reviewNote = req.body.reviewNote ?? "The Khayal team took the show down. Edit it and send it again.";
+  }
+  if (req.body.published !== undefined && req.body.status === undefined && !changes.status) changes.status = req.body.published ? "published" : "draft";
   if (changes.status) changes.published = changes.status === "published";
   const opens = changes.opensAt ?? current.opensAt;
   const closes = changes.closesAt === undefined ? current.closesAt : changes.closesAt;
@@ -154,8 +160,13 @@ async function updateShow(req: Request, res: Response) {
 async function deleteShow(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid show id");
+  const current = await showModel.findById(id);
   const result = await showModel.remove(id);
-  if (!result.deletedCount) throw new AppError(404, "This show could not be found");
+  if (!result.deletedCount || !current) throw new AppError(404, "This show could not be found");
+  if (current.curatorId) {
+    const curator = await showModel.curatorOf(current.curatorId);
+    if (curator) await notificationModel.notify(curator._id, "show_deleted", `The Khayal team removed "${current.title}".`, curatorLink(curator));
+  }
   sendResponse(res, { message: "The show was deleted" });
 }
 

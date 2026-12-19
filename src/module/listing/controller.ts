@@ -17,7 +17,7 @@ import { type ListQuery, listQuerySchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { getDB } from "../../config/db.js";
 import { accessOf, can } from "../../utils/studio.js";
-import { featuredFilter, realOnly } from "../site/model.js";
+import { featuredFilter, featuredNowOf, realOnly } from "../site/model.js";
 import { coloursOf } from "../../utils/colour.js";
 import { visibleCity } from "../../utils/privacy.js";
 import { settledPage } from "../../utils/paging.js";
@@ -80,11 +80,17 @@ async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
 async function paginate(res: Response, query: ListQuery, base: Filter<ListingDoc>, message: string, settle = false) {
   const filter = await buildFilter(query, base);
   const run = (skip: number, limit: number) => (filter ? listingModel.findMany(filter, SORT_MAP[query.sort], skip, limit) : Promise.resolve({ items: [], total: 0 }));
-  if (settle) return sendResponse(res, { message, data: await settledPage(query.page, query.limit, run) });
+  // each work says whether it is featured right now (a one-week feature ends on its own)
+  const now = await featuredNowOf();
+  const marked = <T extends ListingDoc>(items: T[]) => items.map((work) => ({ ...work, featuredNow: now(work) }));
+  if (settle) {
+    const page = await settledPage(query.page, query.limit, run);
+    return sendResponse(res, { message, data: { ...page, items: marked(page.items) } });
+  }
   const { items, total } = await run((query.page - 1) * query.limit, query.limit);
   sendResponse(res, {
     message,
-    data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },
+    data: { items: marked(items), meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },
   });
 }
 
@@ -197,7 +203,8 @@ async function recordView(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   rateLimit(`view:${req.ip}:${String(id)}`, 1, 30 * 60 * 1000, "Already counted");
   const listing = await listingModel.findById(id);
-  if (listing && ["approved", "sold"].includes(listing.status) && String(listing.sellerId) !== req.user?.id) await listingModel.incrementViews(id);
+  // the seller's own looks do not count, and neither do those of a studio's own team
+  if (listing && ["approved", "sold"].includes(listing.status) && String(listing.sellerId) !== req.user?.id && !(await sellsFor(req, listing.sellerId))) await listingModel.incrementViews(id);
   sendResponse(res, { message: "Thanks for looking" });
 }
 
@@ -364,6 +371,7 @@ async function featureListing(req: Request, res: Response) {
   auditAs(res, listing.title, `/listings/${String(id)}`);
   if (req.body.isFeatured && listing.status !== "approved") throw new AppError(409, "Only live works can be featured");
   const data = await listingModel.update(id, req.body.isFeatured ? { isFeatured: true, featuredAt: new Date() } : { isFeatured: false });
+  if (!req.body.isFeatured) await listingModel.clearWeekPick(id);
   sendResponse(res, { message: req.body.isFeatured ? "The work is now featured" : "The work is no longer featured", data });
 }
 

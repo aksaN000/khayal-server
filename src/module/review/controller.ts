@@ -69,7 +69,7 @@ async function getForArtist(req: Request, res: Response) {
   const sellerId = toObjectId(req.params.id);
   if (!sellerId) throw new AppError(400, "Invalid artist id");
   const query = reviewListSchema.parse(req.query);
-  const filter: Filter<ReviewDoc> = { sellerId, isHidden: { $ne: true } };
+  const filter: Filter<ReviewDoc> = { sellerId, isHidden: { $ne: true }, reviewerBanned: { $ne: true } };
   if (query.rating) filter.rating = query.rating;
   const [{ items, total }, summary] = await Promise.all([reviewModel.findMany(filter, (query.page - 1) * query.limit, query.limit), reviewModel.summary(sellerId)]);
   sendResponse(res, { message: "Reviews retrieved", data: { items: items.map(publicReview), summary, meta: meta(query.page, query.limit, total) } });

@@ -4,6 +4,7 @@ import type { UserDoc } from "../../types/index.js";
 import { DEMO_EMAILS } from "../../utils/demo.js";
 import { userModel } from "../user/model.js";
 import { type SiteMode, saveSiteMode } from "./model.js";
+import { seedWeekViews } from "../../seed/views.js";
 
 const SAMPLE_EMAIL = /@sample\.khayal\.art$/;
 const users = () => getDB().collection<UserDoc>("user");
@@ -47,7 +48,7 @@ export async function applySiteMode(mode: SiteMode) {
       await userModel.setBanned(user._id, true);
       accounts++;
     }
-    await db.collection("shows").updateMany({ seed: true, published: true }, { $set: { published: false, sampleHidden: true } });
+    await db.collection("shows").updateMany({ seed: true, published: true }, { $set: { published: false, status: "draft", sampleHidden: true } });
     await db.collection("reviews").updateMany({ seed: true, isHidden: { $ne: true } }, { $set: { isHidden: true, sampleHidden: true } });
     await markSampleRecords(true);
   } else {
@@ -56,9 +57,12 @@ export async function applySiteMode(mode: SiteMode) {
       await userModel.setBanned(user._id, false);
       accounts++;
     }
-    await db.collection("shows").updateMany({ sampleHidden: true }, { $set: { published: true }, $unset: { sampleHidden: 1 } });
+    await db.collection("shows").updateMany({ sampleHidden: true }, { $set: { published: true, status: "published" }, $unset: { sampleHidden: 1 } });
     await db.collection("reviews").updateMany({ sampleHidden: true }, { $set: { isHidden: false }, $unset: { sampleHidden: 1 } });
     await markSampleRecords(false);
+    // a long Live stretch lets the sample week of views run out; Demo starts with a fresh one
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    if (!(await db.collection("listingViews").countDocuments({ seed: true, day: { $gte: weekAgo } }, { limit: 1 }))) await seedWeekViews(db, Date.now());
   }
   await saveSiteMode(mode);
   return { mode, accounts };

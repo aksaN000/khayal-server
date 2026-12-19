@@ -308,6 +308,8 @@ export type ReviewDoc = {
   listing: { title: string; image: string };
   // a review of a custom piece: shown without the piece, which only its person may see
   custom?: boolean;
+  // its writer is suspended, so it is left out of public lists until they are back
+  reviewerBanned?: boolean;
   rating: number;
   comment: string;
   isHidden: boolean;
