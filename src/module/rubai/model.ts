@@ -45,6 +45,7 @@ export type SearchInput = {
   minPrice?: number;
   maxPrice?: number;
   framed?: boolean;
+  colour?: string;
   kind?: "original" | "print";
   location?: string;
   minWidthCm?: number;
@@ -66,6 +67,7 @@ function baseFilter(input: SearchInput): Filter<ListingDoc> {
   if (input.minWidthCm || input.maxWidthCm) filter.widthCm = { ...(input.minWidthCm ? { $gte: input.minWidthCm } : {}), ...(input.maxWidthCm ? { $lte: input.maxWidthCm } : {}) };
   if (input.maxHeightCm) filter.heightCm = { $lte: input.maxHeightCm };
   if (input.excludeId) filter._id = { $ne: input.excludeId };
+  if (input.colour) filter.colours = input.colour;
   return filter;
 }
 

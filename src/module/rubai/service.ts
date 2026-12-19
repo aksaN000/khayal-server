@@ -1,6 +1,7 @@
 import type { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from "@google/genai";
 import { ObjectId } from "mongodb";
 import { env } from "../../config/env.js";
+import { COLOURS } from "../../utils/colour.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { siteGuide } from "./knowledge.js";
@@ -118,6 +119,10 @@ const TOOLS: FunctionDeclaration[] = [
         maxWidthCm: { type: SchemaType.NUMBER },
         maxHeightCm: { type: SchemaType.NUMBER },
         location: { type: SchemaType.STRING, description: "City the work ships from" },
+        colour: {
+          type: SchemaType.STRING,
+          description: "Only when the person names a colour: red, earth (warm browns, sand, terracotta), gold, green, teal, blue, violet, rose, or ink (mostly black, white and grey).",
+        },
       },
     },
   },
@@ -177,6 +182,7 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
       maxWidthCm: num("maxWidthCm"),
       maxHeightCm: num("maxHeightCm"),
       location: typeof args.location === "string" ? args.location.slice(0, 40) : undefined,
+      colour: typeof args.colour === "string" && (COLOURS as readonly string[]).includes(args.colour) ? args.colour : undefined,
       limit: 8,
     });
     rows.forEach((row) => seen.add(String(row._id)));
