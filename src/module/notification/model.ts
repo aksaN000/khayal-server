@@ -1,6 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import type { NotificationDoc, NotifyPref, UserDoc } from "../../types/index.js";
+import type { NotificationDoc, NotifyPref, StudioPermission, UserDoc } from "../../types/index.js";
 
 const notifications = () => getDB().collection<NotificationDoc>("notifications");
 
@@ -16,7 +16,31 @@ const PREF_FOR: Record<string, NotifyPref> = {
 
 const users = () => getDB().collection<UserDoc>("user");
 
+const STUDIO_PERMISSION_FOR = (type: string): StudioPermission =>
+  type.startsWith("order_") || type.startsWith("payment_") || type.startsWith("problem_") || type === "review_new"
+    ? "orders"
+    : type === "message_new"
+      ? "messages"
+      : ["comment", "comment_reply", "appreciation", "follow_new"].includes(type)
+        ? "posts"
+        : type.startsWith("show_")
+          ? "shows"
+          : type.startsWith("listing_") || type === "content_hidden" || type === "new_work"
+            ? "works"
+            : "settings";
+
+async function forStudio(userId: ObjectId, type: string, link: string) {
+  const studio = await users().findOne({ _id: userId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
+  if (!studio) return null;
+  const permission = STUDIO_PERMISSION_FOR(type);
+  const allowed = new Set((studio.roles ?? []).filter((r) => r.permissions.includes(permission)).map((r) => String(r._id)));
+  const people = (studio.members ?? []).filter((m) => studio.ownerId?.equals(m.userId) || (m.roleId && allowed.has(String(m.roleId)))).map((m) => m.userId);
+  return { people, link: link.replace(/^\/dashboard\/seller\//, `/dashboard/studio/${userId}/`).replace(/^\/dashboard\/seller$/, `/dashboard/studio/${userId}`) };
+}
+
 async function notify(userId: ObjectId, type: string, message: string, link: string) {
+  const studio = await forStudio(userId, type, link);
+  if (studio) return notifyMany(studio.people, type, message, studio.link);
   const pref = PREF_FOR[type];
   if (pref && (await users().countDocuments({ _id: userId, [`notify.${pref}`]: false }, { limit: 1 }))) return;
   await notifications().insertOne({ userId, type, message, link, read: false, createdAt: new Date() } as NotificationDoc);
