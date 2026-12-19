@@ -5,6 +5,8 @@ export const CLIENT = "http://localhost:3000";
 export const API = "http://localhost:5000";
 const env = Object.fromEntries(fs.readFileSync(new URL("../.env", import.meta.url), "utf8").split(/\r?\n/).filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 if (!env.DB_NAME || env.DB_NAME === "khayal") throw new Error("Tests only run against a development database. Set DB_NAME in server/.env to something other than the production name.");
+// vector search only exists on Atlas, so checks that rank by meaning are skipped on a plain local database
+export const vectorSearch = env.MONGODB_URI.startsWith("mongodb+srv");
 export const mongo = await new MongoClient(env.MONGODB_URI).connect();
 export const db = mongo.db(env.DB_NAME);
 

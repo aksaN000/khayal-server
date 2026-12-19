@@ -3,7 +3,14 @@ import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs
 
 const tag = Date.now();
 const E = { seller: `t.seller.${tag}@example.com`, user: `t.user.${tag}@example.com` };
-const ask = (text, extra = {}) => call("POST", "/rubai/chat", null, { messages: [{ role: "user", text }], ...extra });
+// the free Gemini tier allows a few calls a minute, so a busy answer waits once and tries again
+async function patient(method, path, tok, body) {
+  const first = await call(method, path, tok, body);
+  if (first.status !== 429 && first.status !== 503) return first;
+  await new Promise((resolve) => setTimeout(resolve, 30000));
+  return call(method, path, tok, body);
+}
+const ask = (text, extra = {}) => patient("POST", "/rubai/chat", null, { messages: [{ role: "user", text }], ...extra });
 async function verifyCards(cards) {
   for (const card of cards) {
     const doc = await db.collection("listings").findOne({ _id: new ObjectId(card.id) });
@@ -25,8 +32,8 @@ try {
   check("knows the privacy settings", privacy.status === 200 && /settings/i.test(privacy.body.data.reply), privacy.body.data?.reply);
   const hobby = await ask("I paint for fun and never want to sell. Can I still get the verified tick?");
   check("knows verification is separate from selling", hobby.status === 200 && /verif/i.test(hobby.body.data.reply) && !/must (open|have) a shop/i.test(hobby.body.data.reply), hobby.body.data?.reply);
-  check("empty messages -> 400", (await call("POST", "/rubai/chat", null, { messages: [] })).status === 400);
-  check("last message from model -> 400", (await call("POST", "/rubai/chat", null, { messages: [{ role: "model", text: "hi" }] })).status === 400);
+  check("empty messages -> 400", (await patient("POST", "/rubai/chat", null, { messages: [] })).status === 400);
+  check("last message from model -> 400", (await patient("POST", "/rubai/chat", null, { messages: [{ role: "model", text: "hi" }] })).status === 400);
   check("message over 600 chars -> 400", (await ask("a".repeat(601))).status === 400);
   check("bad context id -> 400", (await ask("hello", { contextId: "nope" })).status === 400);
 
@@ -49,23 +56,23 @@ try {
   check("rules answer mentions 5 days", facts.status === 200 && /5|five/i.test(facts.body.data.reply), facts.body.data?.reply);
 
   const img = "https://aksan000.github.io/khayal-media/art/sm/cma-170892.webp";
-  check("describe: no token -> 401", (await call("POST", "/rubai/describe", null, { imageUrls: [img] })).status === 401);
-  check("describe: explorer -> 403", (await call("POST", "/rubai/describe", T.user, { imageUrls: [img] })).status === 403);
-  check("describe: outside host -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: ["https://example.com/a.jpg"] })).status === 400);
-  check("describe: http link -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: ["http://aksan000.github.io/khayal-media/art/sm/cma-170892.webp"] })).status === 400);
-  check("describe: more than 3 photos -> 400", (await call("POST", "/rubai/describe", T.seller, { imageUrls: [img, img, img, img] })).status === 400);
-  const d = await call("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "en", facts: { title: "Flowering Marigold" } });
+  check("describe: no token -> 401", (await patient("POST", "/rubai/describe", null, { imageUrls: [img] })).status === 401);
+  check("describe: explorer -> 403", (await patient("POST", "/rubai/describe", T.user, { imageUrls: [img] })).status === 403);
+  check("describe: outside host -> 400", (await patient("POST", "/rubai/describe", T.seller, { imageUrls: ["https://example.com/a.jpg"] })).status === 400);
+  check("describe: http link -> 400", (await patient("POST", "/rubai/describe", T.seller, { imageUrls: ["http://aksan000.github.io/khayal-media/art/sm/cma-170892.webp"] })).status === 400);
+  check("describe: more than 3 photos -> 400", (await patient("POST", "/rubai/describe", T.seller, { imageUrls: [img, img, img, img] })).status === 400);
+  const d = await patient("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "en", facts: { title: "Flowering Marigold" } });
   check("describe: English draft", d.status === 200 && d.body.data.altText.length > 10 && d.body.data.description.length > 40, JSON.stringify(d.body).slice(0, 300));
   check("describe: thin notes bring questions", d.body.data?.questions?.length >= 1, JSON.stringify(d.body.data?.questions));
   check("describe: no title suggested when one is given", d.body.data?.title === null);
-  const rich = await call("POST", "/rubai/describe", T.seller, {
+  const rich = await patient("POST", "/rubai/describe", T.seller, {
     imageUrls: [img],
     notes: "Gouache on handmade jute paper. I painted it from marigolds in my grandmother's courtyard in Bogura during the winter fair, in one long afternoon.",
     facts: { kind: "original", medium: "Gouache on jute paper", widthCm: 30, heightCm: 40, year: 2026 },
   });
   check("describe: uses the artist's facts", rich.status === 200 && /bogura|grandmother/i.test(rich.body.data.description), rich.body.data?.description);
   check("describe: suggests a title only when none is given", typeof rich.body.data?.title === "string" && rich.body.data.title.length > 0);
-  const bn = await call("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "bn" });
+  const bn = await patient("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "bn" });
   check("describe: Bangla draft", bn.status === 200 && /[\u0980-\u09FF]/.test(bn.body.data.description), JSON.stringify(bn.body).slice(0, 200));
   console.log("  EN draft:", d.body.data?.description);
 } finally {

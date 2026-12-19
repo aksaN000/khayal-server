@@ -1,4 +1,4 @@
-import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
+import { vectorSearch, account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
 const tag = Date.now();
 const email = `t.taste.${tag}@example.com`;
 const uid = async (e) => String((await db.collection("user").findOne({ email: e }))._id);
@@ -21,7 +21,7 @@ try {
   const s2 = (await call("GET", "/follows/suggestions", T)).body.data;
   const shop = botanical[0].sellerId.toString();
   // likeness comes from image fingerprints, which a fresh database without Gemini does not have
-  if (await db.collection("listings").countDocuments({ embedding: { $exists: true } }, { limit: 1 }))
+  if (vectorSearch && botanical.every((work) => work.embedding))
     check("saving botanical works suggests a botanical studio", s2.some((s) => s._id === shop && /botanical/i.test(s.reason)), JSON.stringify(s2.map((s) => [s.businessName ?? s.name, s.reason])));
 
   const nodi = await uid("nodi.studio@sample.khayal.art");
