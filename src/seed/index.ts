@@ -279,15 +279,20 @@ async function seed() {
       { $set: { sellerId: owner._id, seller: { id: owner._id, name: owner.name, image: owner.image ?? null, businessName: null, city: owner.city ?? null, suspended: false } } },
     );
   }
-  const demoExplorer = await users.findOne({ email: "demo.user@khayal.art" });
-  if (demoExplorer) {
-    const taste: [string, number][] = [["botanical", 3], ["calligraphy", 2], ["landscapes", 2], ["textile-art", 1]];
+  // Saved works for the demo accounts, chosen by each one's taste and never their own
+  const demoTaste: [string, [string, number][]][] = [
+    ["demo.user@khayal.art", [["botanical", 3], ["calligraphy", 2], ["landscapes", 2], ["textile-art", 1]]],
+    ["demo.nadia@khayal.art", [["watercolour", 2], ["birds-and-animals", 2], ["rivers-and-boats", 2], ["botanical", 1]]],
+    ["demo.artist@khayal.art", [["textile-art", 2], ["pattern-and-tiles", 2], ["drawing-and-sketch", 1]]],
+  ];
+  for (const [email, taste] of demoTaste) {
+    const person = await users.findOne({ email });
+    if (!person) continue;
     const picks: { _id: ObjectId }[] = [];
     for (const [slug, count] of taste) {
-      picks.push(...(await listings.find({ seed: true, status: "approved", "category.slug": slug }, { projection: { _id: 1 } }).sort({ views: -1 }).limit(count).toArray()));
+      picks.push(...(await listings.find({ seed: true, status: "approved", "category.slug": slug, sellerId: { $ne: person._id } }, { projection: { _id: 1 } }).sort({ views: -1 }).limit(count).toArray()));
     }
-    await users.updateOne({ _id: demoExplorer._id }, { $set: { wishlist: [] } });
-    await users.updateOne({ _id: demoExplorer._id }, { $addToSet: { wishlist: { $each: picks.map((pick) => pick._id) } } });
+    await users.updateOne({ _id: person._id }, { $set: { wishlist: [...new Set(picks.map((pick) => String(pick._id)))].map((id) => new ObjectId(id)) } });
   }
 
   const orderCount = await seedOrders(db, new Map([...studioDocs].map(([key, value]) => [key, value.id])), now);

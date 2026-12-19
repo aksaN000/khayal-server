@@ -100,6 +100,12 @@ const PLANS: Plan[] = [
   { buyer: "mehjabin", studio: "alo", state: "reviewed", days: 198, rating: 5, method: "sslcommerz" },
   { buyer: "tanjim", studio: "alo", state: "reviewed", days: 247, rating: 5 },
   { buyer: "priya", studio: "alo", state: "reviewed", days: 334, rating: 4 },
+  // the artist demos collect too, never from a studio they belong to
+  { buyer: "nadia", studio: "shilpa", state: "reviewed", days: 38, rating: 5 },
+  { buyer: "nadia", studio: "rong", state: "shipped", days: 2 },
+  { buyer: "nadia", studio: "alo", state: "delivered", days: 6, method: "sslcommerz" },
+  { buyer: "tahmina", studio: "nodi", state: "reviewed", days: 64, rating: 4 },
+  { buyer: "tahmina", studio: "shilpa", state: "confirmed", days: 1 },
 ];
 
 const COURIERS = ["Pathao", "RedX", "Steadfast", "Paperfly", "Sundarban Courier"];
@@ -116,8 +122,10 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
   await orders.deleteMany({ seed: true });
 
   const buyers = new Map<string, UserDoc>();
-  const demo = await users.findOne({ email: "demo.user@khayal.art" });
-  if (demo) buyers.set("demo", demo);
+  for (const [key, email] of [["demo", "demo.user@khayal.art"], ["nadia", "demo.nadia@khayal.art"], ["tahmina", "demo.artist@khayal.art"]]) {
+    const demo = await users.findOne({ email });
+    if (demo) buyers.set(key, demo);
+  }
   for (const buyer of BUYERS) {
     const _id = stableId(`buyer:${buyer.key}`);
     await users.updateOne(
