@@ -31,12 +31,19 @@ export const updateProfileSchema = z
 export const userListQuery = z.object({
   search: z.string().trim().max(80).optional(),
   role: z.enum(ROLES).optional(),
+  group: z.enum(["explorer", "artist", "shop", "studio", "admin"]).optional().catch(undefined),
   sort: z.enum(["newest", "oldest", "name"]).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
 
 export const banSchema = z.object({ isBanned: z.boolean({ error: "Say whether the account is suspended" }) });
+
+export const verifySchema = z
+  .object({ verified: z.boolean({ error: "Say whether they are a verified artist" }), reason: z.string().trim().max(300).optional() })
+  .refine((value) => value.verified || (value.reason?.length ?? 0) >= 10, { message: "Say why the tick is removed, in at least 10 characters", path: ["reason"] });
+
+export const closeShopSchema = z.object({ reason: z.string({ error: "Say why the shop is closed" }).trim().min(10, "Say why the shop is closed, in at least 10 characters").max(300) });
 
 export const directoryQuery = z.object({
   q: z.string().trim().max(60).optional().catch(undefined),

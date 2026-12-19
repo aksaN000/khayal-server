@@ -117,4 +117,15 @@ function hasActiveHold(id: ObjectId) {
   return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
 }
 
-export const listingModel = { hasActiveHold, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };
+// A closed shop's works leave public view, each remembering where it was, so reopening the shop brings them back.
+function closeShopWorks(sellerId: ObjectId, reason: string) {
+  return listings().updateMany({ sellerId, status: { $in: ["approved", "pending"] }, customFor: null }, [
+    { $set: { hiddenFrom: "$status", shopClosed: true, status: "rejected", rejectionReason: reason, isFeatured: false, updatedAt: new Date() } },
+  ]);
+}
+
+function reopenShopWorks(sellerId: ObjectId) {
+  return listings().updateMany({ sellerId, shopClosed: true }, [{ $set: { status: "$hiddenFrom", rejectionReason: null, updatedAt: new Date() } }, { $unset: ["hiddenFrom", "shopClosed"] }]);
+}
+
+export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };

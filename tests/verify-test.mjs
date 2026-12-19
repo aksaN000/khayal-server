@@ -61,6 +61,26 @@ try {
   check("profile shows only personal posts", self.length === 2 && self.every((i) => i.post.postedAs !== "studio"));
   check("studio page shows only studio posts", studio.length === 1 && studio[0].post.postedAs === "studio");
   check("notifications for both decisions", (await db.collection("notifications").countDocuments({ userId: owner._id, type: "application_approved" })) === 2);
+
+  // the team verifies, removes a tick, opens and closes a shop
+  const pEmail = `t.teamtools.${tag}@example.com`;
+  await account(pEmail);
+  const pid = String((await db.collection("user").findOne({ email: pEmail }))._id);
+  check("the team verifies someone directly", (await call("PATCH", `/users/${pid}/artist`, A, { verified: true })).status === 200 && (await db.collection("user").findOne({ email: pEmail })).artistVerified === true);
+  check("removing a tick needs a reason -> 400", (await call("PATCH", `/users/${pid}/artist`, A, { verified: false })).status === 400);
+  check("with a reason the tick goes", (await call("PATCH", `/users/${pid}/artist`, A, { verified: false, reason: "The proof of work was not theirs." })).status === 200 && (await db.collection("user").findOne({ email: pEmail })).artistVerified === false);
+  check("open a shop for them", (await call("PATCH", `/users/${pid}/promote`, A)).status === 200);
+  const P = await token(pEmail);
+  const cat = await db.collection("categories").findOne({});
+  const made = await call("POST", "/listings", P, { title: "Team tools test work", description: "A small test work for the shop tools, painted in ink and wash.", images: [{ url: "https://i.ibb.co/x/a.jpg", thumb: "https://i.ibb.co/x/a.jpg" }], price: 1500, categoryId: String(cat._id), kind: "original", medium: "Ink", widthCm: 20, heightCm: 30, framed: false, condition: "new", location: "Dhaka", deliveryFee: 100 });
+  await call("PATCH", `/listings/${made.body.data?._id}/review`, A, { decision: "approve" });
+  check("a shop's tick stays until the shop closes -> 409", (await call("PATCH", `/users/${pid}/artist`, A, { verified: false, reason: "Trying to remove a shop's tick." })).status === 409);
+  check("closing a shop needs a reason -> 400", (await call("PATCH", `/users/${pid}/shop`, A, {})).status === 400);
+  check("the team closes the shop", (await call("PATCH", `/users/${pid}/shop`, A, { reason: "The shop sold works that were not the artist's own." })).status === 200);
+  const closedWork = await db.collection("listings").findOne({ sellerId: (await db.collection("user").findOne({ email: pEmail }))._id });
+  check("its works leave public view", closedWork?.status === "rejected" && closedWork.shopClosed === true && (await call("GET", `/listings/${closedWork._id}`)).status === 404);
+  check("reopening the shop brings them back", (await call("PATCH", `/users/${pid}/promote`, A)).status === 200 && (await db.collection("listings").findOne({ _id: closedWork._id })).status === "approved");
+  await db.collection("listings").deleteMany({ sellerId: closedWork.sellerId });
 } finally {
   if (studioId) {
     await db.collection("posts").deleteMany({ authorId: studioId });

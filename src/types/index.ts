@@ -155,7 +155,11 @@ export type ListingDoc = {
   colours?: string[];
   price: number;
   categoryId: ObjectId;
-  category: { name: string; slug: string };
+  category: { name: string; slug: string
+  // hidden by the team (a report or a closed shop): where the work was, so it can be put back
+  hiddenFrom?: ListingDoc["status"];
+  shopClosed?: boolean;
+};
   categoryPending?: boolean;
   condition: Condition;
   location: string;

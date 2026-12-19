@@ -16,6 +16,8 @@ import { directoryQuery, userListQuery } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { realOnly } from "../site/model.js";
 import { auditAs } from "../../middleware/audited.js";
+import { listingModel } from "../listing/model.js";
+import { notificationModel } from "../notification/model.js";
 
 const SHOP_ONLY = ["businessName", "businessDescription", "coverImage"] as const;
 const ARTIST_ONLY = ["portfolioUrl", "profileCover"] as const;
@@ -45,10 +47,21 @@ async function updateMe(req: Request, res: Response) {
   sendResponse(res, { message: "Your profile was saved", data: user });
 }
 
+// how the team finds people by what they are on Khayal
+const PERSON = { kind: { $ne: "studio" as const } };
+const GROUPS: Record<"explorer" | "artist" | "shop" | "studio" | "admin", Filter<UserDoc>> = {
+  explorer: { ...PERSON, role: "user", artistVerified: { $ne: true }, makesArt: { $ne: true } },
+  artist: { ...PERSON, role: { $ne: "admin" }, $or: [{ makesArt: true }, { artistVerified: true }, { role: "seller" }] },
+  shop: { ...PERSON, role: "seller", sellerStatus: "approved" },
+  studio: { kind: "studio" },
+  admin: { role: "admin" },
+};
+
 async function getUsers(req: Request, res: Response) {
   const query = userListQuery.parse(req.query);
   const filter: Filter<UserDoc> = { ...(await realOnly()) };
   if (query.role) filter.role = query.role;
+  if (query.group) Object.assign(filter, GROUPS[query.group]);
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [{ name: pattern }, { email: pattern }, { businessName: pattern }];
@@ -87,10 +100,50 @@ async function promoteToSeller(req: Request, res: Response) {
   if (target.role === "admin") throw new AppError(400, "An admin cannot become an artist account");
   const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true });
   if (user) {
+    await listingModel.reopenShopWorks(id);
     await userModel.syncSellerSnapshot(user);
     await userModel.syncCommunity(user);
   }
-  sendResponse(res, { message: `${target.name} is now a verified artist`, data: user });
+  sendResponse(res, { message: `${target.name} now has a shop`, data: user });
+}
+
+// The verified tick on its own, apart from selling. A shop comes with the tick, so a shop owner keeps it until the shop closes.
+async function setArtist(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid user id");
+  const target = await userModel.findById(id);
+  if (!target || target.role === "admin" || target.kind === "studio") throw new AppError(404, "There is no person to verify here");
+  auditAs(res, target.name, `/people/${String(id)}`);
+  if (!req.body.verified && hasShop(target)) throw new AppError(409, `${target.name} sells with a shop, which comes with the tick. Close the shop first.`);
+  const user = await userModel.updateById(id, req.body.verified ? { artistVerified: true, makesArt: true } : { artistVerified: false });
+  if (user) await userModel.syncCommunity(user);
+  await notificationModel.notify(
+    id,
+    req.body.verified ? "artist_verified" : "artist_unverified",
+    req.body.verified ? "Khayal verified you as an artist. Your work now carries the tick." : `The Khayal team removed your verified tick: ${req.body.reason}`,
+    `/people/${String(id)}`,
+  );
+  sendResponse(res, { message: req.body.verified ? `${target.name} is a verified artist` : `${target.name} is no longer verified`, data: user });
+}
+
+// Closes a person's own shop when the team must: only once no order is still open, and their works leave public view.
+async function closeShop(req: Request, res: Response) {
+  const id = toObjectId(req.params.id);
+  if (!id) throw new AppError(400, "Invalid user id");
+  const target = await userModel.findById(id);
+  if (!target || !hasShop(target)) throw new AppError(404, "This person has no shop");
+  if (target.kind === "studio") throw new AppError(409, "A studio is closed by its owner, or suspended");
+  auditAs(res, target.businessName ?? target.name, `/people/${String(id)}`);
+  const open = await userModel.openOrderCount(id);
+  if (open > 0) throw new AppError(409, `${open} order${open === 1 ? " is" : "s are"} still open. Close the shop once they are finished or refunded.`);
+  const user = await userModel.updateById(id, { role: "user", sellerStatus: null, artistVerified: false });
+  await listingModel.closeShopWorks(id, `The shop was closed: ${req.body.reason}`);
+  if (user) {
+    await userModel.syncSellerSnapshot(user);
+    await userModel.syncCommunity(user);
+  }
+  await notificationModel.notify(id, "shop_closed", `The Khayal team closed your shop: ${req.body.reason}`, "/dashboard");
+  sendResponse(res, { message: `${target.businessName ?? target.name}'s shop is closed and its works are off view`, data: user });
 }
 
 async function updateSettings(req: Request, res: Response) {
@@ -241,4 +294,6 @@ async function getPublicProfile(req: Request, res: Response) {
 }
 
 export const userController = {
+  setArtist,
+  closeShop,
   getPublicProfile, getDirectory, updateSettings, exportMine, erase, block, unblock, getBlocked, getMe, updateMe, getUsers, getUser, setBan, promoteToSeller };

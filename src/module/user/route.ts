@@ -5,7 +5,7 @@ import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { optionalUser, verifyToken } from "../../middleware/verifyToken.js";
 import { userController } from "./controller.js";
-import { banSchema, settingsSchema, updateProfileSchema } from "./validation.js";
+import { banSchema, settingsSchema, updateProfileSchema, verifySchema, closeShopSchema } from "./validation.js";
 
 const router = Router();
 
@@ -23,5 +23,7 @@ router.delete("/:id/block", verifyToken, actAs("messages", { optional: true }), 
 router.get("/:id", verifyToken, verifyAdmin, userController.getUser);
 router.patch("/:id/ban", verifyToken, verifyAdmin, audited("person.ban"), validateRequest(banSchema), userController.setBan);
 router.patch("/:id/promote", verifyToken, verifyAdmin, audited("person.promote"), userController.promoteToSeller);
+router.patch("/:id/artist", verifyToken, verifyAdmin, audited("person.verify"), validateRequest(verifySchema), userController.setArtist);
+router.patch("/:id/shop", verifyToken, verifyAdmin, audited("person.closeShop"), validateRequest(closeShopSchema), userController.closeShop);
 
 export const userRoutes = router;
