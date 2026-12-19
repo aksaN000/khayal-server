@@ -9,8 +9,14 @@ const DAY = 24 * HOUR;
 
 const stableId = (value: string) => new ObjectId(createHash("sha256").update(value).digest("hex").slice(0, 24));
 
-// custom: the key of a sample custom piece offered in that message
-type Line = { from: 0 | 1; text: string; ago: number; work?: boolean; custom?: string };
+// custom: the key of a sample custom piece offered in that message; photos: pictures sent with it
+type Photo = { url: string; thumb: string };
+type Line = { from: 0 | 1; text: string; ago: number; work?: boolean; custom?: string; photos?: Photo[] };
+
+const MEDIA = "https://aksan000.github.io/khayal-media/art";
+// a free-to-use studio photo from the sample posts, or a public-domain work from the catalogue (both on the Image credits page)
+const studioPhoto = (slug: string): Photo => ({ url: `${MEDIA}/community/${slug}.webp`, thumb: `${MEDIA}/community/sm/${slug}.webp` });
+const catalogPhoto = (key: string): Photo => ({ url: `${MEDIA}/${key}.webp`, thumb: `${MEDIA}/sm/${key}.webp` });
 type SampleThread = { key: string; people: [string, string]; workOf?: 0 | 1; readBy: [boolean, boolean]; lines: Line[] };
 
 const THREADS: SampleThread[] = [
@@ -21,9 +27,10 @@ const THREADS: SampleThread[] = [
     readBy: [false, true],
     lines: [
       { from: 0, ago: 25 * DAY, text: "Custom piece request\nWhat I would like: Our balcony garden in Dhanmondi, the bougainvillea in the afternoon. My mother looks after it and I would like to give her a painting of it.\nSize: About A4\nBudget: 7,000 taka" },
-      { from: 1, ago: 25 * DAY - 3 * HOUR, text: "What a lovely present. Could you send me two or three photos from the balcony, ideally in the afternoon? A4 in watercolour is 7,500 taka, and it takes me about three weeks." },
-      { from: 0, ago: 24 * DAY, text: "Here are three photos from this afternoon. 7,500 is fine, please go ahead." },
-      { from: 1, ago: 24 * DAY - 2 * HOUR, text: "They are perfect, the light is just right. I will start next week." },
+      { from: 1, ago: 25 * DAY - 3 * HOUR, text: "What a lovely present. Tell me about the balcony: what grows there, and how the light falls in the afternoon. A4 in watercolour is 7,500 taka, and it takes me about three weeks." },
+      { from: 0, ago: 24 * DAY, text: "Pink bougainvillea over the railing, two pots of tulsi and a small lemon tree. In the afternoon the sun comes in low from the left and everything turns gold. 7,500 is fine, please go ahead." },
+      { from: 1, ago: 24 * DAY - 2 * HOUR, text: "That is all I need. I will start next week." },
+      { from: 1, ago: 14 * DAY, photos: [studioPhoto("palette-rainbow")], text: "Started today. This is the palette for the bougainvillea; the pinks took a while." },
       { from: 1, ago: 3 * DAY, custom: "nusrat", text: "I made this for you, Nusrat. It is kept for you alone; you can collect it from here." },
       { from: 0, ago: 2 * DAY + 3 * HOUR, work: true, text: "Hello Nadia, I keep coming back to this one. Is the colour on the print as soft as it looks on screen?" },
       { from: 1, ago: 2 * DAY + HOUR, text: "Hello Nusrat, thank you for looking so closely. It is a little warmer on paper. I print on cotton rag, which drinks the colour, and then I add a thin wash by hand at the edges." },
@@ -36,10 +43,12 @@ const THREADS: SampleThread[] = [
     people: ["mehjabin.collector@sample.khayal.art", "demo.nadia@khayal.art"],
     readBy: [true, true],
     lines: [
-      { from: 0, ago: 34 * DAY, text: "Custom piece request\nWhat I would like: My grandmother's house in Bogura, with the mango tree in front. The house is gone now; I have three old photos.\nSize: About A4\nBudget: 8,000 taka\nNeeded by: before my mother's birthday, in about five weeks" },
-      { from: 1, ago: 34 * DAY - 4 * HOUR, text: "I would be honoured to paint it. Please send the photos here. A4 in watercolour is 8,500 taka, and I can start this week, so it will be ready well before her birthday." },
-      { from: 0, ago: 33 * DAY, text: "Thank you. These are all we have. 8,500 is fine." },
-      { from: 1, ago: 24 * DAY, text: "I have started. The tree took two tries. The light in your photos is late afternoon, so I am keeping that." },
+      { from: 0, ago: 34 * DAY, text: "Custom piece request\nWhat I would like: My grandmother's house in Bogura, with the mango tree in front. The house is gone now; I have one old photo of the tree.\nSize: About A4\nBudget: 8,000 taka\nNeeded by: before my mother's birthday, in about five weeks" },
+      { from: 1, ago: 34 * DAY - 4 * HOUR, text: "I would be honoured to paint it. Please send the photo here. A4 in watercolour is 8,500 taka, and I can start this week, so it will be ready well before her birthday." },
+      { from: 0, ago: 33 * DAY, photos: [catalogPhoto("cma-157108")], text: "This is the only photo we have, of the tree when it was young. The house stood just behind it. 8,500 is fine." },
+      { from: 1, ago: 32 * DAY, text: "That is enough to begin; tell me about the house as you remember it. The colour of the walls, the roof, the door." },
+      { from: 0, ago: 32 * DAY - 5 * HOUR, text: "Whitewashed walls gone grey with the rains, a tin roof painted green, and a blue wooden door that was always open." },
+      { from: 1, ago: 24 * DAY, photos: [studioPhoto("palette-mixing")], text: "I have started. The tree took two tries; this is the green I settled on. I am keeping the late afternoon light from your photo." },
       { from: 1, ago: 12 * DAY, custom: "mehjabin", text: "I made this for you, Mehjabin. It is kept for you alone; you can collect it from here." },
       { from: 0, ago: 11 * DAY, text: "Collected. I cannot believe how close it is to the photos." },
       { from: 0, ago: 6 * DAY, text: "It arrived today. My mother cried when she saw the tree. Thank you, Nadia." },
@@ -116,6 +125,7 @@ export async function seedMessages(db: Db, now: number) {
       clientId: `seed-${thread.key}-${index}`,
       text: line.text,
       work: line.custom ? await customWork(db, line.custom) : line.work ? work : null,
+      images: line.photos ?? [],
       createdAt: new Date(now - line.ago),
       seed: true,
     })));
