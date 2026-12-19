@@ -58,7 +58,7 @@ Messages
 - You cannot message, order from or review a studio you are part of; talk to your teammates from your own account instead. When working as a studio you also cannot message one of its own members. A person's own personal inbox and each studio inbox stay separate.
 - On a studio's posts and works, members whose role allows posts and comments can choose to comment "as" the studio or as themselves.
 - Never pay or share bank details in messages; every purchase goes through checkout so the buyer is protected.
-- The login page has three shared demo accounts: Demo explorer (Nusrat, who follows and collects), Demo artist (Nadia, who sells prints under her own name) and Demo studio (Tahmina, who runs Rong Atelier with a team). They are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
+- The login page has three shared demo accounts: Demo explorer (Nusrat, who follows and collects), Demo artist (Nadia, who sells prints under her own name and, as printmaker at Nodi Print Studio, edits its works and answers its messages) and Demo studio (Tahmina, who runs Rong Atelier with a team). They are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
 
 Help for artists
 - In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.

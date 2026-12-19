@@ -17,7 +17,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
   {
     key: "nodi",
     name: "Nodi Print Studio",
-    roles: [{ key: "printmaker", name: "Printmaker", permissions: ["works"], showOnPage: true }],
+    roles: [{ key: "printmaker", name: "Printmaker", permissions: ["works", "messages"], showOnPage: true }],
     team: [{ email: "demo.nadia@khayal.art", role: "printmaker", days: 150 }],
     ownerName: "Rumana Akhter",
     ownerBio: "I trained as a printmaker at the Faculty of Fine Art in Dhaka and started Nodi in a rented room near the river. I still check every proof myself before it is signed.",
