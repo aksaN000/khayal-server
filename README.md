@@ -33,16 +33,18 @@ Every response has the shape `{ success, message, data }`. Errors go through one
 | follow | `/follows` | follow, followers and following lists (respecting privacy), personalised suggestions |
 | post | `/posts` | posts with kinds, the Following feed and the Discover feed ordered by taste |
 | comment, appreciation | `/comments`, `/appreciations` | threads and appreciations on posts and works |
-| message | `/messages` | private one-to-one conversations |
+| message | `/messages` | private conversations: replies, reactions, photos, edit and unsend, typing, pin, mute and archive |
+| studio | `/studios` | studios as accounts: teams, roles, invitations, handing over |
+| realtime | `/realtime` | short-lived Ably tokens for live updates |
 | listing | `/listings` | works and editions, review by admins, similar works, credits |
 | category | `/categories` | categories, including ones artists suggest |
 | order, payment | `/orders`, `/payments` | checkout, holds, shipping, delivery, refunds, problem reports, Stripe |
 | review | `/reviews` | reviews from people who received a work |
 | sellerApplication | `/seller-applications` | artist verification and shop applications |
-| show | `/shows` | curated online shows |
+| show | `/shows` | shows online and in person, proposals from artists and studios, opening-day reminders |
 | rubai | `/rubai` | the assistant, description drafts and alt text |
 | notification, report, contact, wishlist, analytics, upload | | the rest of the site |
-| maintenance | `/maintenance` | the daily job |
+| maintenance | `/maintenance` | the daily job, including the nightly reset of the demo accounts |
 
 ## Authentication
 
@@ -60,6 +62,12 @@ Two server-to-server calls use shared secrets, never user tokens:
 - The shared demo accounts can only talk to the sample artists.
 - **Live pings:** `GET /realtime/token` signs a one-hour Ably token request for the signed-in person that can only subscribe to `user:<id>`. After a message, a read receipt or a notification, the API publishes a tiny `update` event (`{ kind, conversationId }`) to the people concerned (for a studio, its members whose role covers it) over Ably's REST API with `clientType=server`. REST stays the source of truth; clients fetch the change and keep polling as a fallback. Set `ABLY_API_KEY` to enable it; without it everything still works by polling.
 
+**Studios.** A studio is a `user` document with `kind: "studio"`, an `ownerId`, `members` and its own `roles` (a name, a list of rights and whether the role shows on the studio page). The `actAs(right)` middleware reads `x-act-as`, checks the person's access with `accessOf` and swaps `req.user` for the studio, keeping `actingFor` (who, and with which rights). Studio accounts cannot sign in themselves. Notifications to a studio fan out to the members whose role covers that kind of notification, with links pointing at the studio's dashboard; the person who acted is left out.
+
+**More on messages.** Edits, reactions and unsends set `updatedAt`, and `GET /messages/:id?after=<seq>&since=<time>` returns new messages plus older ones that changed, so every open thread stays current. Photos are only accepted from Khayal's own uploads. Pin, mute and archive are stored per participant; muted conversations do not count toward the header badge, and a new message brings an archived one back. Read receipts are shown only when both sides allow them.
+
+**Demo accounts.** The three demo accounts are shared by every visitor. Seeding saves a snapshot of everything they and their studios can change (`demoSnapshots`). Each night the daily job restores profiles, settings, studio teams and roles, the works of the shops they run, posts, comments, appreciations and follows, and removes anything visitors added, using the same helpers as the app so counts stay right. Demo accounts cannot be invited into studios, and real people cannot write to inboxes a demo account reads.
+
 **Discover.** Posts are scored by appreciations and comments with a time decay. For signed-in people the score is then lifted by a taste profile:
 - the artists whose work they appreciate, save or buy (including works close to theirs by image embedding);
 - the kinds of posts they enjoy;
@@ -73,7 +81,7 @@ Each lifted post carries a short reason, and a diversity pass stops one artist f
 
 **Rubai.** Gemini with tools for searching works (text and image embeddings in Atlas Vector Search), shows and people. Its site guide is `src/module/rubai/knowledge.ts`. **When a feature changes, update that file too**, so Rubai keeps describing the site correctly.
 
-**Sample data.** Sample records carry `seed: true`. The daily job moves their dates forward so the site always looks recent, runs order protection (expired holds, unshipped orders, auto-delivery), and embeds any works that are missing embeddings.
+**Sample data.** Sample records carry `seed: true`. The daily job moves their dates forward so the site always looks recent, runs order protection (expired holds, unshipped orders, auto-delivery), embeds any works that are missing embeddings, resets the demo accounts and sends opening-day reminders for shows (also sent when anyone lists the shows).
 
 ## Running locally
 
