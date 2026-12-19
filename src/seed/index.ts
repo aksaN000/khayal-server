@@ -6,6 +6,8 @@ import { closeDB, connectDB } from "../config/db.js";
 import { takeDemoSnapshot } from "../module/maintenance/demoReset.js";
 import { seedDemoExtras } from "./demoExtras.js";
 import { seedCustomPieces } from "./customPieces.js";
+import { siteMode } from "../module/site/model.js";
+import { applySiteMode } from "../module/site/service.js";
 import type { CategoryDoc, ListingDoc, StudioPermission, UserDoc } from "../types/index.js";
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
@@ -323,6 +325,8 @@ async function seed() {
   console.log(`Seeded ${await seedMessages(db, now)} sample conversations.`);
   console.log(`Seeded the demo artist's extras: ${await seedDemoExtras(db)} credited prints.`);
   console.log(`Saved ${await takeDemoSnapshot()} demo items to restore every night.`);
+  // seeding brings sample accounts back; a live site keeps them hidden
+  if ((await siteMode()) === "live") console.log(`Live mode: ${(await applySiteMode("live")).accounts} sample accounts hidden again.`);
 
   console.log(`Seeded ${SEED_STUDIOS.length} studios, ${SEED_CATEGORIES.length} categories, ${catalog.length} listings (${pending} pending review). Removed ${removed.deletedCount} old sample listings.`);
 }

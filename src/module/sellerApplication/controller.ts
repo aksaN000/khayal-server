@@ -10,6 +10,7 @@ import { studioModel } from "../studio/model.js";
 import { userModel } from "../user/model.js";
 import { applicationModel } from "./model.js";
 import { listQuery } from "./validation.js";
+import { realOnly } from "../site/model.js";
 
 async function apply(req: Request, res: Response) {
   const userId = toObjectId(req.user!.id)!;
@@ -56,7 +57,7 @@ async function getMine(req: Request, res: Response) {
 
 async function getApplications(req: Request, res: Response) {
   const query = listQuery.parse(req.query);
-  const filter: Filter<SellerApplicationDoc> = { ...(query.status ? { status: query.status } : {}), ...(query.type ? { type: query.type } : {}) };
+  const filter: Filter<SellerApplicationDoc> = { ...(query.status ? { status: query.status } : {}), ...(query.type ? { type: query.type } : {}), ...(await realOnly()) };
   const { items, total } = await applicationModel.findMany(filter, (query.page - 1) * query.limit, query.limit);
   sendResponse(res, {
     message: "Applications retrieved",

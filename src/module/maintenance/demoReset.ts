@@ -135,6 +135,8 @@ export async function resetDemoAccounts(now = new Date()) {
   const demoOrders = await db.collection("orders").distinct("_id", { buyerId: { $in: ids }, sellerId: { $in: ids }, seed: { $ne: true } });
   if (demoOrders.length) {
     await Promise.all([
+      // a deleted checkout must not keep holding the work for half an hour
+      db.collection<{ holds: { orderId: ObjectId }[] }>("listings").updateMany({ "holds.orderId": { $in: demoOrders } }, { $pull: { holds: { orderId: { $in: demoOrders } } } }),
       db.collection("orders").deleteMany({ _id: { $in: demoOrders } }),
       db.collection("payments").deleteMany({ orderId: { $in: demoOrders } }),
       db.collection("reviews").deleteMany({ orderId: { $in: demoOrders } }),

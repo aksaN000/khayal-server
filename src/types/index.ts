@@ -83,6 +83,8 @@ export type UserDoc = {
   showStudios?: boolean;
   noIndex?: boolean;
   commissions?: { open: boolean; note: string };
+  // hidden by Live mode; Demo mode shows it again
+  sampleHidden?: boolean;
   personalize?: boolean;
   notify?: Partial<Record<NotifyPref, boolean>>;
   blocked?: ObjectId[];

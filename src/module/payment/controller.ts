@@ -12,6 +12,7 @@ import { paymentModel } from "./model.js";
 import { confirmPayment, confirmStripeSession, sslczReady, stripe, validateSslcz } from "./service.js";
 import { paymentListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { realOnly } from "../site/model.js";
 
 
 function methods(_req: Request, res: Response) {
@@ -91,7 +92,7 @@ async function list(res: Response, filter: Filter<PaymentDoc>, page: number, lim
 
 async function getAll(req: Request, res: Response) {
   const query = paymentListSchema.parse(req.query);
-  const filter: Filter<PaymentDoc> = {};
+  const filter: Filter<PaymentDoc> = { ...(await realOnly()) };
   if (query.status) filter.status = query.status;
   if (query.method) filter.method = query.method;
   if (query.search) {

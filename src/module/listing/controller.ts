@@ -17,6 +17,7 @@ import { type ListQuery, listQuerySchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { getDB } from "../../config/db.js";
 import { accessOf, can } from "../../utils/studio.js";
+import { realOnly } from "../site/model.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -96,7 +97,7 @@ async function getMyListings(req: Request, res: Response) {
 
 async function getAllForAdmin(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
-  await paginate(res, query, query.status ? { status: query.status } : {}, "All listings retrieved");
+  await paginate(res, query, { ...(query.status ? { status: query.status } : {}), ...(await realOnly()) }, "All listings retrieved");
 }
 
 async function getSimilar(req: Request, res: Response) {

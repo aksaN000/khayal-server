@@ -11,6 +11,7 @@ import { reviewListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { reviewerShown } from "../user/model.js";
 import { accessOf } from "../../utils/studio.js";
+import { realOnly } from "../site/model.js";
 
 // Public pages never carry the reviewer's account id, so a review signed "A collector in Dhaka" stays that way.
 const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) => review;
@@ -75,7 +76,7 @@ async function getRecent(_req: Request, res: Response) {
 
 async function getAll(req: Request, res: Response) {
   const query = reviewListSchema.parse(req.query);
-  const filter: Filter<ReviewDoc> = {};
+  const filter: Filter<ReviewDoc> = { ...(await realOnly()) };
   if (query.rating) filter.rating = query.rating;
   if (query.visibility === "hidden") filter.isHidden = true;
   if (query.visibility === "visible") filter.isHidden = { $ne: true };

@@ -21,6 +21,7 @@ import {
 } from "./service.js";
 import { type OrderListQuery, orderListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { realOnly } from "../site/model.js";
 
 const SORTS: Record<OrderListQuery["sort"], Sort> = {
   newest: { createdAt: -1 },
@@ -94,7 +95,7 @@ async function getSales(req: Request, res: Response) {
 }
 
 async function getAll(req: Request, res: Response) {
-  await list(res, orderListSchema.parse(req.query), {}, "All orders retrieved");
+  await list(res, orderListSchema.parse(req.query), await realOnly(), "All orders retrieved");
 }
 
 async function getOne(req: Request, res: Response) {

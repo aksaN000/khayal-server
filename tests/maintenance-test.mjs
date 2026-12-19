@@ -41,7 +41,8 @@ try {
   check("visitor message removed", (await db.collection("messages").countDocuments({ conversationId: sample._id, seed: { $ne: true } })) === 0);
   check("visitor-started conversation removed", !(await db.collection("conversations").findOne({ "participants.userId": { $all: [demoUser._id, tanvir._id] } })));
   const restored = await db.collection("conversations").findOne({ _id: sample._id });
-  check("sample conversation back to its last sample message", restored.lastSeq === 4 && /no hurry/.test(restored.lastMessage.text));
+  const sampleCount = await db.collection("messages").countDocuments({ conversationId: sample._id, seed: true });
+  check("sample conversation back to its last sample message", restored.lastSeq === sampleCount && /no hurry/.test(restored.lastMessage.text), `${restored.lastSeq} vs ${sampleCount}`);
   check("demo explorer has the sample unread again", (await call("GET", "/messages/unread", demo)).body.data.count >= 1);
 } finally {
   await mongo.close();

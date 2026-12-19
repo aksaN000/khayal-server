@@ -8,6 +8,7 @@ import { embedListing } from "../rubai/service.js";
 import { maintenanceModel } from "./model.js";
 import { sendOpeningReminders } from "../show/controller.js";
 import { resetDemoAccounts } from "./demoReset.js";
+import { isLive } from "../site/model.js";
 
 async function embedMissing(limit: number) {
   let done = 0;
@@ -26,11 +27,13 @@ async function embedMissing(limit: number) {
 async function daily(req: Request, res: Response) {
   const secret = env.cronSecret();
   if (!secret || req.headers.authorization !== `Bearer ${secret}`) throw new AppError(401, "Not allowed");
-  const shiftedHours = await maintenanceModel.shiftSampleDates(new Date());
+  // sample upkeep only matters while the sample content is showing
+  const sample = !(await isLive());
+  const shiftedHours = sample ? await maintenanceModel.shiftSampleDates(new Date()) : 0;
   const protection = await runProtection(true);
   const embedded = await embedMissing(5);
-  const demoConversations = await maintenanceModel.resetDemoConversations();
-  const demoAccounts = await resetDemoAccounts();
+  const demoConversations = sample ? await maintenanceModel.resetDemoConversations() : 0;
+  const demoAccounts = sample ? await resetDemoAccounts() : null;
   const showReminders = await sendOpeningReminders();
   sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded, demoConversations, demoAccounts, showReminders } });
 }

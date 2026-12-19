@@ -19,6 +19,7 @@ Accounts and roles
 - Custom pieces: asking an artist to make something new just for you (a portrait of your family, your house in watercolour, a name in calligraphy for a wedding). Artists who are verified but do not sell yet can start selling under their own name from Dashboard > Sell your work, then take custom pieces. Artists who sell on Khayal (under their own name or as a studio) can switch on "Open for custom pieces" in Dashboard > My profile, with a note on what they take on. Their profile then shows an "Ask for a custom piece" button: a short brief (what, size, budget, when) that arrives as a message, even if the artist only takes messages from people they follow. The two agree the details in messages. When the piece is finished, the artist chooses "Offer the finished piece" from the ... menu of the conversation, with photos and the agreed price. It is not listed anywhere: only that person can see it, and they collect it through the normal checkout with the usual protections (hold, shipping within 5 days, problem reports, a review). Nothing is paid before the piece exists, and payment never happens outside Khayal.
 - A studio can credit each work to one of its people, or to an artist who is not on Khayal: "Made by" on originals, "Printed by" on prints. Credited works appear under "Made at studios" on that person's profile. Profiles and studio pages also list the shows they have curated or had works in.
 - In a studio's order history, each step a team member takes shows who did it, for example "By Nadia Rahman".
+- Admins can switch the whole site between Demo (with sample artists, studios and the demo accounts) and Live (only real artists, works and accounts) from the admin overview.
 - Admins review verification and shop requests, review every new work before it goes live, curate shows and review shows proposed by artists and studios, and handle reports, problems and refunds.
 
 Works, editions and prices
@@ -82,3 +83,13 @@ Framing and sizing tips
 - Above a sofa, a work about two thirds of the sofa's width looks balanced; hang its centre around 145 to 150 cm from the floor, with the bottom 20 to 25 cm above the sofa back.
 - Light, airy works suit bedrooms; strong contrast suits living rooms; small works can be grouped.
 `;
+
+// In Live mode the sample studios, demo accounts and test payments are gone, so Rubai stops mentioning them.
+const SAMPLE_LINE = /demo account|shared demo|sample (studio|work|artist|shop|print)|demo explorer/i;
+export function siteGuide(live: boolean) {
+  if (!live) return PLATFORM_FACTS;
+  return PLATFORM_FACTS.split("\n")
+    .filter((line) => !SAMPLE_LINE.test(line))
+    .map((line) => line.replace(/ The site runs in test mode, so no real money moves; the test card is [^.]*\./, ""))
+    .join("\n");
+}

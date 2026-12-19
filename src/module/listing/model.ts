@@ -49,7 +49,7 @@ function findSeller(id: ObjectId) {
 
 function findCredits() {
   return listings()
-    .find({ original: { $ne: null }, status: { $in: ["approved", "sold"] }, customFor: null }, { projection: { title: 1, original: 1, category: 1 } })
+    .find({ original: { $ne: null }, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }, { projection: { title: 1, original: 1, category: 1 } })
     .sort({ "original.artist": 1, title: 1 })
     .toArray();
 }

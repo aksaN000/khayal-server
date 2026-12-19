@@ -4,6 +4,7 @@ import { toObjectId } from "../../utils/objectId.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { contactModel } from "./model.js";
+import { realOnly } from "../site/model.js";
 
 async function sendMessage(req: Request, res: Response) {
   rateLimit(`contact:${req.ip ?? "unknown"}`, 5, 60 * 60 * 1000, "You have sent several messages already. Please try again in an hour.");
@@ -12,7 +13,7 @@ async function sendMessage(req: Request, res: Response) {
 }
 
 async function getMessages(_req: Request, res: Response) {
-  const data = await contactModel.list(100);
+  const data = await contactModel.list(100, await realOnly());
   sendResponse(res, { message: "Messages retrieved", data });
 }
 

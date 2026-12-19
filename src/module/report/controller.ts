@@ -9,6 +9,7 @@ import { sendResponse } from "../../utils/sendResponse.js";
 import { notificationModel } from "../notification/model.js";
 import { userModel } from "../user/model.js";
 import { reportModel } from "./model.js";
+import { realOnly } from "../site/model.js";
 
 const listSchema = z.object({
   status: z.enum(["open", "actioned", "dismissed", "all"]).default("open").catch("open"),
@@ -46,7 +47,7 @@ async function createReport(req: Request, res: Response) {
 
 async function listReports(req: Request, res: Response) {
   const query = listSchema.parse(req.query);
-  const filter: Filter<ReportDoc> = query.status === "all" ? {} : { status: query.status };
+  const filter: Filter<ReportDoc> = { ...(query.status === "all" ? {} : { status: query.status }), ...(await realOnly()) };
   const { items, total } = await reportModel.findMany(filter, (query.page - 1) * query.limit, query.limit);
   sendResponse(res, { message: "Reports retrieved", data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } } });
 }

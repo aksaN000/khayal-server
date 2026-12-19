@@ -4,7 +4,10 @@ import type { CategoryDoc } from "../../types/index.js";
 
 const categories = () => getDB().collection<CategoryDoc>("categories");
 
-function listWithCounts(includeInactive: boolean) {
+// Counts and pictures come from works that are actually showing; in Live mode the stored sample covers are not used.
+const SHOWING = { status: "approved", "seller.suspended": { $ne: true }, customFor: null };
+
+function listWithCounts(includeInactive: boolean, live = false) {
   return categories()
     .aggregate([
       { $match: includeInactive ? {} : { isActive: true } },
@@ -12,8 +15,16 @@ function listWithCounts(includeInactive: boolean) {
         $lookup: {
           from: "listings",
           let: { categoryId: "$_id" },
-          pipeline: [{ $match: { $expr: { $eq: ["$categoryId", "$$categoryId"] }, status: "approved" } }, { $count: "n" }],
+          pipeline: [{ $match: { $expr: { $eq: ["$categoryId", "$$categoryId"] }, ...SHOWING } }, { $count: "n" }],
           as: "available",
+        },
+      },
+      {
+        $lookup: {
+          from: "listings",
+          let: { categoryId: "$_id" },
+          pipeline: [{ $match: { $expr: { $eq: ["$categoryId", "$$categoryId"] }, ...SHOWING } }, { $sort: { views: -1 } }, { $limit: 1 }, { $project: { thumb: { $first: "$images.thumb" } } }],
+          as: "cover",
         },
       },
       {
@@ -29,7 +40,7 @@ function listWithCounts(includeInactive: boolean) {
           name: 1,
           slug: 1,
           description: 1,
-          image: 1,
+          image: live ? { $ifNull: [{ $first: "$cover.thumb" }, null] } : { $ifNull: ["$image", { $first: "$cover.thumb" }] },
           isActive: 1,
           suggested: { $toBool: { $ifNull: ["$suggestedBy", false] } },
           createdAt: 1,

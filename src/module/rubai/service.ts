@@ -3,7 +3,8 @@ import { ObjectId } from "mongodb";
 import { env } from "../../config/env.js";
 import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
-import { PLATFORM_FACTS } from "./knowledge.js";
+import { siteGuide } from "./knowledge.js";
+import { isLive } from "../site/model.js";
 import { EMBED_DIMS, rubaiModel } from "./model.js";
 import { showModel, stateOf } from "../show/model.js";
 import { userModel } from "../user/model.js";
@@ -247,7 +248,7 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
   return { error: "Unknown tool" };
 }
 
-function systemPrompt(categories: { name: string; slug: string }[], context: string | null) {
+function systemPrompt(categories: { name: string; slug: string }[], context: string | null, live: boolean) {
   return `You are Rubai, the art guide of Khayal, a calm online home for Bangladeshi art. Your name comes from the ruba'i, the four-line Persian poem: you help people find art from a few lines about their room, light, feeling and budget.
 
 Voice: warm, brief and plain. Two to four short sentences before any recommendations. British spelling. Never pushy or salesy; you are a guide, not a shop assistant. Reply in Bangla if the person writes in Bangla.
@@ -266,7 +267,7 @@ Rules you must follow:
 
 Category slugs: ${categories.map((c) => `${c.slug} (${c.name})`).join(", ")}.
 ${context ? `\nThe person is currently looking at this work on the site: ${context}\n` : ""}
-${PLATFORM_FACTS}`;
+${siteGuide(live)}`;
 }
 
 export type ChatMessage = { role: "user" | "model"; text: string };
@@ -294,7 +295,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
         (await ai()).models.generateContent({
         model: CHAT_MODEL(),
         contents,
-        config: { systemInstruction: systemPrompt(categories, context), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900 },
+        config: { systemInstruction: systemPrompt(categories, context, await isLive()), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900 },
         }),
       );
       const calls = response.functionCalls ?? [];

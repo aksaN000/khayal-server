@@ -17,8 +17,8 @@ async function create(doc: ContactMessage) {
   return result.insertedId;
 }
 
-function list(limit: number) {
-  return messages().find().sort({ createdAt: -1 }).limit(limit).toArray();
+function list(limit: number, filter: Record<string, unknown> = {}) {
+  return messages().find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
 }
 
 function markRead(id: ObjectId) {

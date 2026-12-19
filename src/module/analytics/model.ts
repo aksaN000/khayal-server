@@ -1,5 +1,6 @@
 import type { Document, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
+import { realOnly } from "../site/model.js";
 
 export const RANGES = { "7d": 7, "30d": 30, "90d": 90, "12m": 365 } as const;
 export type Range = keyof typeof RANGES;
@@ -24,7 +25,7 @@ async function metric(collection: string, match: Document, value: Document | num
   const [result] = await getDB()
     .collection(collection)
     .aggregate([
-      { $match: { ...match, createdAt: { $gte: previousStart } } },
+      { $match: { ...match, ...(await realOnly()), createdAt: { $gte: previousStart } } },
       {
         $facet: {
           current: [{ $match: { createdAt: { $gte: start } } }, { $group: { _id: null, v: { $sum: value } } }],
@@ -75,7 +76,8 @@ function fill(series: Metric["series"], keys: string[]) {
 
 async function activity(sellerId?: ObjectId) {
   const db = getDB();
-  const listingMatch = sellerId ? { sellerId } : {};
+  const real = sellerId ? {} : await realOnly();
+  const listingMatch = sellerId ? { sellerId } : real;
   const [works, applications, orders, reviews, people, messages] = await Promise.all([
     db
       .collection("listings")
@@ -83,21 +85,21 @@ async function activity(sellerId?: ObjectId) {
       .sort({ updatedAt: -1 })
       .limit(8)
       .toArray(),
-    sellerId ? [] : db.collection("sellerApplications").find({}, { projection: { type: 1, applicant: 1, businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+    sellerId ? [] : db.collection("sellerApplications").find(real, { projection: { type: 1, applicant: 1, businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
     db
       .collection("orders")
-      .find(sellerId ? { sellerId } : {}, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1 } })
+      .find(sellerId ? { sellerId } : real, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1 } })
       .sort({ updatedAt: -1 })
       .limit(8)
       .toArray(),
     db
       .collection("reviews")
-      .find(sellerId ? { sellerId } : {}, { projection: { rating: 1, "reviewer.name": 1, createdAt: 1, listingId: 1 } })
+      .find(sellerId ? { sellerId } : real, { projection: { rating: 1, "reviewer.name": 1, createdAt: 1, listingId: 1 } })
       .sort({ createdAt: -1 })
       .limit(5)
       .toArray(),
-    sellerId ? [] : db.collection("user").find({}, { projection: { name: 1, role: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
-    sellerId ? [] : db.collection("contactMessages").find({}, { projection: { name: 1, topic: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(3).toArray(),
+    sellerId ? [] : db.collection("user").find(real, { projection: { name: 1, role: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
+    sellerId ? [] : db.collection("contactMessages").find(real, { projection: { name: 1, topic: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(3).toArray(),
   ]);
 
   const base = sellerId ? "/dashboard/seller" : "/dashboard/admin";
@@ -152,6 +154,7 @@ async function activity(sellerId?: ObjectId) {
 }
 
 async function adminOverview(range: Range) {
+  const real = await realOnly();
   const db = getDB();
   const paid = { paymentStatus: { $in: ["paid", "refunded"] } };
   const [people, works, orders, revenue, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events, openProblems] =
@@ -160,7 +163,7 @@ async function adminOverview(range: Range) {
       metric("listings", {}, 1, range),
       metric("orders", paid, 1, range),
       metric("orders", { paymentStatus: "paid" }, "$amount", range),
-      db.collection("listings").aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }]).toArray(),
+      db.collection("listings").aggregate([{ $match: real }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }]).toArray(),
       db
         .collection("listings")
         .aggregate([
@@ -173,14 +176,14 @@ async function adminOverview(range: Range) {
           { $limit: 8 },
         ])
         .toArray(),
-      db.collection("listings").countDocuments({ status: "pending" }),
-      db.collection("listings").findOne({ status: "pending" }, { sort: { updatedAt: 1 }, projection: { updatedAt: 1 } }),
-      db.collection("sellerApplications").countDocuments({ status: "pending" }),
-      db.collection("contactMessages").countDocuments({ status: "new" }),
-      db.collection("reports").countDocuments({ status: "open" }),
-      db.collection("orders").countDocuments({ status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+      db.collection("listings").countDocuments({ ...real, status: "pending" }),
+      db.collection("listings").findOne({ status: "pending", ...real }, { sort: { updatedAt: 1 }, projection: { updatedAt: 1 } }),
+      db.collection("sellerApplications").countDocuments({ ...real, status: "pending" }),
+      db.collection("contactMessages").countDocuments({ ...real, status: "new" }),
+      db.collection("reports").countDocuments({ ...real, status: "open" }),
+      db.collection("orders").countDocuments({ ...real, status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       activity(),
-      db.collection("orders").countDocuments(OPEN_PROBLEM),
+      db.collection("orders").countDocuments({ ...OPEN_PROBLEM, ...real }),
     ]);
   const { keys, unit } = bucketKeys(range);
   return {
@@ -348,15 +351,16 @@ async function userOverview(userId: ObjectId) {
 async function badges(role: string, userId: ObjectId) {
   const db = getDB();
   if (role === "admin") {
+    const real = await realOnly();
     const [works, applications, messages, reports, orders, suggested, problems, shows] = await Promise.all([
-      db.collection("listings").countDocuments({ status: "pending" }),
-      db.collection("sellerApplications").countDocuments({ status: "pending" }),
-      db.collection("contactMessages").countDocuments({ status: "new" }),
-      db.collection("reports").countDocuments({ status: "open" }),
-      db.collection("orders").countDocuments({ status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
-      db.collection("categories").countDocuments({ isActive: false, suggestedBy: { $type: "objectId" } }),
-      db.collection("orders").countDocuments(OPEN_PROBLEM),
-      db.collection("shows").countDocuments({ status: "pending" }),
+      db.collection("listings").countDocuments({ ...real, status: "pending" }),
+      db.collection("sellerApplications").countDocuments({ ...real, status: "pending" }),
+      db.collection("contactMessages").countDocuments({ ...real, status: "new" }),
+      db.collection("reports").countDocuments({ ...real, status: "open" }),
+      db.collection("orders").countDocuments({ ...real, status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
+      db.collection("categories").countDocuments({ ...real, isActive: false, suggestedBy: { $type: "objectId" } }),
+      db.collection("orders").countDocuments({ ...OPEN_PROBLEM, ...real }),
+      db.collection("shows").countDocuments({ ...real, status: "pending" }),
     ]);
     return {
       "/dashboard/admin/shows": shows,

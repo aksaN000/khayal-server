@@ -14,6 +14,7 @@ import { studioModel } from "../studio/model.js";
 import { followModel } from "../follow/model.js";
 import { directoryQuery, userListQuery } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { realOnly } from "../site/model.js";
 
 const SHOP_ONLY = ["businessName", "businessDescription", "coverImage"] as const;
 const ARTIST_ONLY = ["portfolioUrl", "profileCover"] as const;
@@ -45,7 +46,7 @@ async function updateMe(req: Request, res: Response) {
 
 async function getUsers(req: Request, res: Response) {
   const query = userListQuery.parse(req.query);
-  const filter: Filter<UserDoc> = {};
+  const filter: Filter<UserDoc> = { ...(await realOnly()) };
   if (query.role) filter.role = query.role;
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), "i");

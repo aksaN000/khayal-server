@@ -3,11 +3,12 @@ import { AppError } from "../../utils/AppError.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { slugify } from "../../utils/slugify.js";
+import { isLive } from "../site/model.js";
 import { categoryModel } from "./model.js";
 
 async function getCategories(req: Request, res: Response) {
   const includeInactive = req.user?.role === "admin" && req.query.all === "true";
-  const data = await categoryModel.listWithCounts(includeInactive);
+  const data = await categoryModel.listWithCounts(includeInactive, await isLive());
   sendResponse(res, { message: "Categories retrieved", data });
 }
 
