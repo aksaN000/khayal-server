@@ -116,7 +116,9 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
   addFollow(demoUser, writer("arif"), 20);
   collectors.slice(0, 4).forEach((person, i) => addFollow(person, writer(i % 2 ? "arif" : "mitu"), 15 + i * 5));
   addFollow(collectors[0], writer("shuvo"), 90);
-  if (followRows.length) await follows.insertMany(followRows);
+  if (followRows.length) {
+    await follows.bulkWrite(followRows.map((row) => ({ updateOne: { filter: { followerId: row.followerId, followingId: row.followingId }, update: { $setOnInsert: row }, upsert: true } })));
+  }
 
   const studioWorks = new Map<Studio, ListingDoc[]>();
   for (const [key, user] of studioUsers) {

@@ -467,7 +467,9 @@ export async function seedArtists(db: Db, now: number) {
     const exists = await follows.countDocuments({ followerId: follower._id, followingId: following._id }, { limit: 1 });
     if (!exists) followRows.push({ _id: stableId(`follow:artist:${from}:${to}`), followerId: follower._id, followingId: following._id, seed: true, createdAt: new Date(now - days * HOUR) });
   }
-  if (followRows.length) await follows.insertMany(followRows);
+  if (followRows.length) {
+    await follows.bulkWrite(followRows.map((row) => ({ updateOne: { filter: { followerId: row.followerId, followingId: row.followingId }, update: { $setOnInsert: row }, upsert: true } })));
+  }
 
   const allFollows = await follows.aggregate<{ _id: ObjectId; n: number }>([{ $group: { _id: "$followingId", n: { $sum: 1 } } }]).toArray();
   const allFollowing = await follows.aggregate<{ _id: ObjectId; n: number }>([{ $group: { _id: "$followerId", n: { $sum: 1 } } }]).toArray();
