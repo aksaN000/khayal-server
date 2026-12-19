@@ -101,6 +101,11 @@ try {
   await call("GET", `/listings/${id}`);
   check("reading a work does not count a view", (await db.collection("listings").findOne({ _id: new ObjectId(id) })).views === 0);
   check("view beacon -> 200", (await call("POST", `/listings/${id}/view`)).status === 200);
+  // trending counts views per day as well
+  const today = await db.collection("listingViews").findOne({ listingId: new ObjectId(id), seed: { $ne: true } });
+  check("a view is counted for today", today?.n >= 1);
+  const trending = (await call("GET", "/listings/trending?limit=6")).body.data;
+  check("trending lists public works by this week's views", Array.isArray(trending) && trending.every((w, i) => w.status === "approved" && (i === 0 || trending[i - 1].weekViews >= w.weekViews)));
   check("same visitor again is not counted twice -> 429", (await call("POST", `/listings/${id}/view`)).status === 429);
   check("one view counted", (await db.collection("listings").findOne({ _id: new ObjectId(id) })).views === 1);
 
@@ -123,6 +128,8 @@ try {
   const ids = users.map((u) => u._id);
   await db.collection("session").deleteMany({ userId: { $in: ids } });
   await db.collection("account").deleteMany({ userId: { $in: ids } });
+  const gone = (await db.collection("listings").find({ sellerId: { $in: ids } }, { projection: { _id: 1 } }).toArray()).map((w) => w._id);
+  await db.collection("listingViews").deleteMany({ listingId: { $in: gone } });
   await db.collection("listings").deleteMany({ sellerId: { $in: ids } });
   await db.collection("categories").deleteMany({ name: new RegExp(`^Test Acrylic ${tag}`) });
   await db.collection("user").deleteMany({ _id: { $in: ids } });

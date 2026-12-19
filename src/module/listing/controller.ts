@@ -98,6 +98,12 @@ async function getSpectrum(_req: Request, res: Response) {
 
 const PUBLIC_WORK = { status: "approved", "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>;
 
+// "Trending now": the works looked at most in the last seven days (empty when nothing was viewed this week)
+async function getTrending(req: Request, res: Response) {
+  const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 8));
+  sendResponse(res, { message: "Trending this week", data: await listingModel.findTrending(PUBLIC_WORK, limit) });
+}
+
 // The team's pick for seven days while it is still on view; otherwise the most viewed featured work, then the newest.
 async function getWorkOfTheWeek(_req: Request, res: Response) {
   const pick = await listingModel.weekPick();
@@ -355,6 +361,7 @@ export const listingController = { recordView,
   getSimilar,
   getSpectrum,
   getWorkOfTheWeek,
+  getTrending,
   setWorkOfTheWeek,
   createListing,
   updateListing,

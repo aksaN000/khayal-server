@@ -61,8 +61,27 @@ function withdrawCustomPiece(id: ObjectId, conversationId: ObjectId) {
   return listings().deleteOne({ _id: id, conversationId, customFor: { $ne: null }, status: "reserved", holds: { $size: 0 } });
 }
 
+const views = () => getDB().collection<{ listingId: ObjectId; day: Date; n: number; seed?: boolean }>("listingViews");
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// the all-time count on the work, and today's count for the week's trending
 function incrementViews(id: ObjectId) {
-  return listings().updateOne({ _id: id }, { $inc: { views: 1 } });
+  const day = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS);
+  return Promise.all([listings().updateOne({ _id: id }, { $inc: { views: 1 } }), views().updateOne({ listingId: id, day, seed: { $ne: true } }, { $inc: { n: 1 } }, { upsert: true })]);
+}
+
+// public works most looked at in the last seven days, with that week's count
+async function findTrending(filter: Filter<ListingDoc>, limit: number) {
+  const since = new Date(Date.now() - 7 * DAY_MS);
+  const counts = await views()
+    .aggregate<{ _id: ObjectId; week: number }>([{ $match: { day: { $gte: since } } }, { $group: { _id: "$listingId", week: { $sum: "$n" } } }, { $sort: { week: -1, _id: -1 } }, { $limit: limit * 5 }])
+    .toArray();
+  if (!counts.length) return [];
+  const works = new Map((await listings().find({ ...filter, _id: { $in: counts.map((row) => row._id) } }, { projection: HIDDEN }).toArray()).map((work) => [String(work._id), work]));
+  return counts
+    .filter((row) => works.has(String(row._id)))
+    .slice(0, limit)
+    .map((row) => ({ ...works.get(String(row._id))!, weekViews: row.week }));
 }
 
 function countOrders(id: ObjectId) {
@@ -94,4 +113,4 @@ function hasActiveHold(id: ObjectId) {
   return listings().countDocuments({ _id: id, holds: { $elemMatch: { until: { $gt: new Date() } } } }, { limit: 1 }).then(Boolean);
 }
 
-export const listingModel = { hasActiveHold, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, findMany, findSpectrum, weekPick, setWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };

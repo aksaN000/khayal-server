@@ -20,6 +20,7 @@ const DATE_FIELDS: Record<string, string[]> = {
   shows: ["createdAt", "updatedAt", "opensAt", "closesAt", "receptionAt", "remindersSentAt"],
   conversations: ["createdAt", "lastMessageAt", "lastMessage.at"],
   messages: ["createdAt"],
+  listingViews: ["day"],
 };
 
 const shift = (path: string, delta: number) => ({ $cond: [{ $eq: [{ $type: path }, "date"] }, { $add: [path, delta] }, path] });

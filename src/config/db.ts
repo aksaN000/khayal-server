@@ -8,6 +8,8 @@ function ensureIndexes(database: Db) {
   const c = (name: string) => database.collection(name);
   return Promise.all([
     c("categories").createIndex({ slug: 1 }, { unique: true }),
+    // views per work per day, for "Trending now"; each day's count removes itself after five weeks
+    c("listingViews").createIndex({ day: 1 }, { expireAfterSeconds: 35 * 24 * 60 * 60 }),
     c("listings").createIndex({ status: 1, createdAt: -1 }),
     c("listings").createIndex({ sellerId: 1, createdAt: -1 }),
     c("listings").createIndex({ categoryId: 1, status: 1, price: 1 }),

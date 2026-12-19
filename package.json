@@ -8,6 +8,7 @@
     "dev": "tsx watch server.ts",
     "embed": "tsx src/seed/embed.ts",
     "colours": "tsx src/seed/colours.ts",
+    "views": "tsx src/seed/trending.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",

@@ -6,6 +6,7 @@ import { closeDB, connectDB } from "../config/db.js";
 import { takeDemoSnapshot } from "../module/maintenance/demoReset.js";
 import { seedDemoExtras } from "./demoExtras.js";
 import { seedCustomPieces } from "./customPieces.js";
+import { seedWeekViews } from "./views.js";
 import { seedCollections } from "./collections.js";
 import { siteMode } from "../module/site/model.js";
 import { coloursOf, type Swatch } from "../utils/colour.js";
@@ -339,6 +340,7 @@ async function seed() {
     const [top] = await listings.find({ isFeatured: true, _id: { $ne: pickId } }, { projection: { views: 1 } }).sort({ views: -1 }).limit(1).toArray();
     if (top) await listings.updateOne({ _id: pickId, seed: true }, { $max: { views: Math.round((top.views ?? 0) * 1.3) } });
   }
+  console.log(`Seeded ${await seedWeekViews(db, now)} days of sample views for Trending now.`);
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
   console.log(`Seeded ${await seedCustomPieces(db, now)} sample custom pieces.`);
   console.log(`Seeded ${await seedCollections(db, now)} sample collections.`);
