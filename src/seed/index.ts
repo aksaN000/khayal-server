@@ -329,6 +329,12 @@ async function seed() {
   // the Murshidabad darbar opens the home page until the team chooses another work
   const week = await db.collection<{ _id: string }>("meta").updateOne({ _id: "work-of-the-week" }, { $setOnInsert: { listingId: stableId("listing:met-781858"), at: new Date(now) } }, { upsert: true });
   if (week.upsertedCount) console.log("Set the work of the week.");
+  // a week at the top of the home page draws more visits than any other featured work, so the sample numbers say so too
+  const pickId = (await db.collection<{ _id: string; listingId: ObjectId }>("meta").findOne({ _id: "work-of-the-week" }))?.listingId;
+  if (pickId) {
+    const [top] = await listings.find({ isFeatured: true, _id: { $ne: pickId } }, { projection: { views: 1 } }).sort({ views: -1 }).limit(1).toArray();
+    if (top) await listings.updateOne({ _id: pickId, seed: true }, { $max: { views: Math.round((top.views ?? 0) * 1.3) } });
+  }
   console.log(`Seeded ${await seedShows(db, now)} shows.`);
   console.log(`Seeded ${await seedCustomPieces(db, now)} sample custom pieces.`);
   console.log(`Seeded ${await seedCollections(db, now)} sample collections.`);
