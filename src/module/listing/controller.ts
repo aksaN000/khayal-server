@@ -98,7 +98,7 @@ async function getSpectrum(_req: Request, res: Response) {
 
 const PUBLIC_WORK = { status: "approved", "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>;
 
-// The team's pick while it is still on view; otherwise the most viewed featured work, then the newest.
+// The team's pick for seven days while it is still on view; otherwise the most viewed featured work, then the newest.
 async function getWorkOfTheWeek(_req: Request, res: Response) {
   const pick = await listingModel.weekPick();
   const chosen = pick ? (await listingModel.findMany({ ...PUBLIC_WORK, _id: pick }, { _id: 1 }, 0, 1)).items[0] : undefined;

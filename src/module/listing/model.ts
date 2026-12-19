@@ -31,8 +31,12 @@ function findSpectrum(filter: Filter<ListingDoc>) {
 const WEEK = "work-of-the-week";
 const meta = () => getDB().collection<{ _id: string; listingId: ObjectId; at: Date }>("meta");
 
+// a pick lasts seven days; after that the home page goes back to the most viewed featured work
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 async function weekPick() {
-  return (await meta().findOne({ _id: WEEK }))?.listingId ?? null;
+  const doc = await meta().findOne({ _id: WEEK });
+  return doc && Date.now() - doc.at.getTime() < WEEK_MS ? doc.listingId : null;
 }
 
 function setWeekPick(listingId: ObjectId) {

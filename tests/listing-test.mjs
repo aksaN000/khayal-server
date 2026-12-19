@@ -85,6 +85,9 @@ try {
   check("admin chooses the work of the week, and it is featured too", weekly.status === 200 && weekly.body.data.isFeatured === true, JSON.stringify(weekly.body).slice(0, 160));
   const shown = (await call("GET", "/listings/week")).body.data;
   check("the home page gets the chosen work", shown?.chosen === true && shown.work._id === id);
+  await db.collection("meta").updateOne({ _id: "work-of-the-week" }, { $set: { at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+  const later = (await call("GET", "/listings/week")).body.data;
+  check("after seven days the most viewed featured work comes back", later?.chosen === false && later.work._id !== id);
   if (before) await db.collection("meta").replaceOne({ _id: "work-of-the-week" }, before);
   else await db.collection("meta").deleteOne({ _id: "work-of-the-week" });
 
