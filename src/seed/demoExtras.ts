@@ -7,7 +7,7 @@ export async function seedDemoExtras(db: Db) {
   const nadia = await users.findOne({ email: "demo.nadia@khayal.art" });
   const nodi = await users.findOne({ email: "nodi.studio@sample.khayal.art" });
   if (!nadia || !nodi) return 0;
-  await users.updateOne({ _id: nadia._id }, { $set: { commissions: { open: true, note: "Small watercolours of homes, gardens and rivers, up to A3. From 6,000 taka, about three weeks." } } });
+  await users.updateOne({ _id: nadia._id }, { $set: { commissions: { open: true, note: "I paint watercolours of your home, your garden or a river you love. Pieces can be as large as A3 (about 30 x 42 cm). Prices start at 6,000 taka, and a piece takes about three weeks." } } });
   const prints = await db.collection("listings").find({ sellerId: nodi._id, kind: "print", status: { $in: ["approved", "sold"] } }, { projection: { _id: 1 } }).sort({ _id: 1 }).limit(3).toArray();
   await db.collection("listings").updateMany({ _id: { $in: prints.map((p) => p._id) } }, { $set: { credit: { userId: nadia._id, name: nadia.name } } });
   return prints.length;
