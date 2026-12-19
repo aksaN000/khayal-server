@@ -1,5 +1,7 @@
 # Khayal API
 
+[![Integration tests](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml/badge.svg)](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml)
+
 The REST API behind [Khayal](https://khayal-art.vercel.app), a home for Bangladeshi artists: profiles, posts, follows, private messages, online shows, numbered editions and orders, and Rubai, an AI guide to the site.
 
 Live: https://khayal-art-api.vercel.app · Site repository: [khayal-client](https://github.com/aksaN000/khayal-client)
@@ -116,7 +118,7 @@ Each lifted post carries a short reason, and a diversity pass stops one artist f
 
 `npm test` runs every suite in `tests/` against the local API (port 5000) and site (port 3000), with real sign-ins through the site and a development database. Each suite creates its own accounts and removes them afterwards. `npm run test:payments` adds the Stripe checkout run in a browser.
 
-GitHub Actions typechecks every push.
+GitHub Actions typechecks every push, and the **Integration tests** workflow runs the suites end to end: it starts MongoDB as a one-node replica set (Better Auth writes sessions in transactions), checks out the site next to this repository, writes both env files with fresh secrets, creates the demo accounts, seeds, builds and starts both apps, then runs `npm test`. Suites that need an outside service run only when its key is present: add `STRIPE_SECRET_KEY` (test mode) and `GEMINI_API_KEY` as repository secrets to include the payment and Rubai suites. Checks that need image fingerprints or an Ably key adapt to what the environment has. The site's auth rate limit is turned off there with `AUTH_RATE_LIMIT=off`, because the suites sign in many test accounts within seconds.
 
 ## Deploying
 
