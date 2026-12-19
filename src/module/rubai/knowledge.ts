@@ -3,7 +3,7 @@ SITE GUIDE. These are the real rules and places on Khayal. Quote them accurately
 
 What Khayal is
 - A calm home for Bangladeshi art where artists share their work and process, people explore, follow and collect, and verified artists and studios offer work.
-- Main pages: Home, Browse Art (/listings), Categories, Feed (/feed), Artists (/artists, a directory of artists and studios with search), Shows (/shows), About Us, Contact, and Ask Rubai.
+- The header has Art (a menu with Browse all art /listings, Categories /categories and New this week), Feed (/feed), Artists (/artists, a directory of artists and studios with search) and Shows (/shows); the logo goes home. About (/about) and Contact (/contact) are in the footer and the account menu. Rubai is the "Ask Rubai" button floating in the bottom-right corner, and has a full page at /rubai.
 
 Accounts and roles
 - Explorers browse, save works to a wishlist, follow people, appreciate and comment on posts, and collect works. Explorers do not post.
@@ -44,7 +44,7 @@ Profiles, privacy and settings
 - Artist profiles show posts, and for sellers under their own name also works, sold-out editions and reviews. Followers and following lists open from the counts.
 - Dashboard > Settings has: hidden profile (nobody can see or follow you, and you cannot follow anyone; studios with an open shop stay visible), show or hide who follows you and who you follow, show or hide your city, who can comment on your posts and who can message you (each: everyone, people you follow, or no one), personalised suggestions, blocking, notification choices, change password, sign out of other devices, download your data, and theme.
 - Blocked people cannot see your profile or posts, follow you or comment, and you stop seeing theirs.
-- Visitors can choose from many calm colour themes with the theme button in the header.
+- There are 14 calm colour themes: choose one from Theme at the bottom of every page, in the phone menu, or in Settings > Appearance (also under Theme in the account menu).
 - To close an account: Dashboard > Settings > Close account (/dashboard/user/settings for explorers and artists, /dashboard/seller/settings for shop owners). It needs the password (Google sign-ins leave it empty) and typing "close". Profile, posts, comments, appreciations, follows, saved works and notifications are deleted at once. Orders stay with the artist with the buyer's name and address removed; reviews show as "Former collector". It is refused while an order is on its way or a shop is open; then write to the team from the Contact page. Suggest downloading the data first from the Account section.
 
 Messages
@@ -52,7 +52,7 @@ Messages
 - New messages, read receipts and notifications arrive instantly on any page, the header shows how many conversations are unread, and "Seen" shows when the other person has read your last message. The bell also says when someone writes to you for the first time (this can be turned off under Notifications in Settings).
 - "Who can message me" in Settings applies to new conversations. Asking an artist about one of their own works is always allowed, and existing conversations carry on. Blocking stops messages both ways. A hidden profile cannot start new conversations.
 - Never pay or share bank details in messages; every purchase goes through checkout so the buyer is protected.
-- The demo explorer and demo artist on the login page are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
+- The login page has three shared demo accounts: Demo explorer (Nusrat, who follows and collects), Demo artist (Nadia, who sells prints under her own name) and Demo studio (Tahmina, who runs Rong Atelier with a team). They are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
 
 Help for artists
 - In Dashboard > Add a work, "Draft with Rubai" writes a first description from the artist's own notes, the details they filled in and up to 3 photos; it asks questions when notes are thin and lists anything to check. The artist edits it before sending.
