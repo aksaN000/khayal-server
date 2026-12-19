@@ -17,7 +17,7 @@ import { type ListQuery, listQuerySchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { getDB } from "../../config/db.js";
 import { accessOf, can } from "../../utils/studio.js";
-import { realOnly } from "../site/model.js";
+import { featuredFilter, realOnly } from "../site/model.js";
 import { coloursOf } from "../../utils/colour.js";
 
 const CONTENT_FIELDS = [
@@ -68,7 +68,7 @@ async function buildFilter(query: ListQuery, base: Filter<ListingDoc>) {
       ...(query.maxPrice !== undefined ? { $lte: query.maxPrice } : {}),
     };
   }
-  if (query.featured === "true") filter.isFeatured = true;
+  if (query.featured === "true") Object.assign(filter, await featuredFilter());
   if (query.colour) filter.colours = query.colour;
   return filter;
 }
@@ -104,7 +104,7 @@ async function getWorkOfTheWeek(_req: Request, res: Response) {
   const chosen = pick ? (await listingModel.findMany({ ...PUBLIC_WORK, _id: pick }, { _id: 1 }, 0, 1)).items[0] : undefined;
   const work =
     chosen ??
-    (await listingModel.findMany({ ...PUBLIC_WORK, isFeatured: true }, SORT_MAP.popular, 0, 1)).items[0] ??
+    (await listingModel.findMany({ ...PUBLIC_WORK, ...(await featuredFilter()) } as Filter<ListingDoc>, SORT_MAP.popular, 0, 1)).items[0] ??
     (await listingModel.findMany(PUBLIC_WORK, SORT_MAP.newest, 0, 1)).items[0] ??
     null;
   sendResponse(res, { message: "Work of the week", data: work ? { work, chosen: Boolean(chosen) } : null });
@@ -118,7 +118,7 @@ async function setWorkOfTheWeek(req: Request, res: Response) {
   if (listing.status !== "approved" || listing.customFor) throw new AppError(409, "Only a live work on public view can be the work of the week");
   await listingModel.setWeekPick(id);
   // the work of the week is shown among the featured works too
-  const data = listing.isFeatured ? listing : await listingModel.update(id, { isFeatured: true });
+  const data = await listingModel.update(id, { isFeatured: true, featuredAt: new Date() });
   sendResponse(res, { message: "This is now the work of the week", data });
 }
 
@@ -342,7 +342,7 @@ async function featureListing(req: Request, res: Response) {
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
   if (req.body.isFeatured && listing.status !== "approved") throw new AppError(409, "Only live works can be featured");
-  const data = await listingModel.update(id, { isFeatured: req.body.isFeatured });
+  const data = await listingModel.update(id, req.body.isFeatured ? { isFeatured: true, featuredAt: new Date() } : { isFeatured: false });
   sendResponse(res, { message: req.body.isFeatured ? "The work is now featured" : "The work is no longer featured", data });
 }
 

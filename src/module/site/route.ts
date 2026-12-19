@@ -10,4 +10,6 @@ const router = Router();
 router.get("/", siteController.getMode);
 router.patch("/", verifyToken, verifyAdmin, validateRequest(z.object({ mode: z.enum(["demo", "live"], { error: "Choose demo or live" }) })), siteController.setMode);
 
+router.patch("/featured", verifyToken, verifyAdmin, validateRequest(z.object({ featuredFor: z.enum(["always", "week"], { error: "Choose always or week" }) })), siteController.setFeatured);
+
 export const siteRoutes = router;

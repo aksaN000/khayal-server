@@ -12,7 +12,7 @@ const DATE_FIELDS: Record<string, string[]> = {
   orders: ["createdAt", "updatedAt", "paidAt", "shippedAt", "deliveredAt", "holdUntil"],
   payments: ["createdAt", "updatedAt"],
   reviews: ["createdAt", "updatedAt"],
-  listings: ["createdAt", "updatedAt", "approvedAt"],
+  listings: ["createdAt", "updatedAt", "approvedAt", "featuredAt"],
   sellerApplications: ["createdAt", "reviewedAt"],
   contactMessages: ["createdAt"],
   user: ["createdAt", "updatedAt"],

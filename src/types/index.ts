@@ -163,6 +163,8 @@ export type ListingDoc = {
   seller: SellerSnapshot;
   status: ListingStatus;
   isFeatured: boolean;
+  // when it was last featured, for the one-week setting
+  featuredAt?: Date | null;
   views: number;
   kind: ListingKind;
   medium: string;

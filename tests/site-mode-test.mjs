@@ -37,6 +37,22 @@ try {
   const again = (await call("GET", "/shows")).body.data;
   check("sample shows return", [...again.onView, ...again.upcoming, ...again.past].some((s) => s.slug === "where-rivers-run"));
   check("an account an admin suspended stays suspended", (await db.collection("user").findOne({ _id: realId })).isBanned === true);
+
+  // how long featured works stay featured (the setting is put back afterwards)
+  const before = (await call("GET", "/site")).body.data.featuredFor;
+  check("the site says how long works stay featured", ["always", "week"].includes(before));
+  check("only admins choose it", (await call("PATCH", "/site/featured", U, { featuredFor: "week" })).status === 403);
+  check("an unknown choice -> 400", (await call("PATCH", "/site/featured", A, { featuredFor: "month" })).status === 400);
+  const old = await db.collection("listings").findOne({ isFeatured: true, status: "approved" });
+  const oldAt = old.featuredAt;
+  await db.collection("listings").updateOne({ _id: old._id }, { $set: { featuredAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
+  const featured = async () => (await call("GET", "/listings?featured=true&limit=48")).body.data.items.map((w) => w._id);
+  check("until removed: a work featured long ago is still featured", (await call("PATCH", "/site/featured", A, { featuredFor: "always" })).status === 200 && (await featured()).includes(String(old._id)));
+  check("for a week: it drops off after seven days", (await call("PATCH", "/site/featured", A, { featuredFor: "week" })).status === 200 && !(await featured()).includes(String(old._id)));
+  const again2 = await call("PATCH", `/listings/${old._id}/feature`, A, { isFeatured: true });
+  check("featuring it again starts a new week", again2.status === 200 && (await featured()).includes(String(old._id)));
+  await db.collection("listings").updateOne({ _id: old._id }, { $set: { featuredAt: oldAt } });
+  await call("PATCH", "/site/featured", A, { featuredFor: before });
 } catch (error) {
   check("no crash", false, error.stack);
 } finally {

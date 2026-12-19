@@ -258,6 +258,8 @@ async function seed() {
           seller: { id: owner.id, name: owner.studio.businessName ?? owner.studio.ownerName ?? owner.studio.name, image: owner.image, businessName: owner.studio.businessName, city: owner.studio.city },
           status: isPending ? "pending" : stock === 0 ? "sold" : "approved",
           isFeatured: !isPending && stock > 0 && pick(work.key, "featured", 12) === 0,
+          // featured some day in the last week, so the one-week setting has sample works to show
+          featuredAt: new Date(now - pick(work.key, "featured-day", 6) * DAY),
           kind: "print",
           medium: "Archival giclée print on cotton rag paper",
           widthCm: size.widthCm,

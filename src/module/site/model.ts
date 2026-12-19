@@ -27,3 +27,27 @@ export const isLive = async () => (await siteMode()) === "live";
 export async function realOnly(): Promise<Record<string, unknown>> {
   return (await isLive()) ? { seed: { $ne: true }, sampleHidden: { $ne: true }, sampleRecord: { $ne: true } } : {};
 }
+
+// How long a work stays featured on the home page: until the team removes it, or for one week from the day it was featured.
+export type FeaturedFor = "always" | "week";
+export const FEATURE_DAYS = 7;
+const FEATURED_KEY = "featured-for";
+let featuredCached: { value: FeaturedFor; until: number } | null = null;
+
+export async function featuredFor(fresh = false): Promise<FeaturedFor> {
+  if (!fresh && featuredCached && featuredCached.until > Date.now()) return featuredCached.value;
+  const doc = await getDB().collection<{ _id: string; value: FeaturedFor }>("meta").findOne({ _id: FEATURED_KEY });
+  const value = doc?.value ?? "always";
+  featuredCached = { value, until: Date.now() + TTL };
+  return value;
+}
+
+export async function saveFeaturedFor(value: FeaturedFor) {
+  await getDB().collection<{ _id: string; value: FeaturedFor; at: Date }>("meta").updateOne({ _id: FEATURED_KEY }, { $set: { value, at: new Date() } }, { upsert: true });
+  featuredCached = { value, until: Date.now() + TTL };
+}
+
+// what "featured" means right now, for every query that lists featured works
+export async function featuredFilter() {
+  return (await featuredFor()) === "week" ? { isFeatured: true, featuredAt: { $gte: new Date(Date.now() - FEATURE_DAYS * 24 * 60 * 60 * 1000) } } : { isFeatured: true };
+}
