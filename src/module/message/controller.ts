@@ -8,8 +8,10 @@ import { toObjectId } from "../../utils/objectId.js";
 import { isDemo, isSample } from "../../utils/demo.js";
 import { blockedBetween } from "../../utils/privacy.js";
 import { rateLimit } from "../../utils/rateLimit.js";
+import { publish } from "../../utils/realtime.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { notificationModel } from "../notification/model.js";
+import { studioModel } from "../studio/model.js";
 import { userModel } from "../user/model.js";
 import { messageModel } from "./model.js";
 import { pageQuery } from "./validation.js";
@@ -54,6 +56,11 @@ function view(message: MessageDoc, me: ObjectId) {
 }
 
 const blockedByMe = (me: UserDoc, other: ObjectId) => Boolean(me.blocked?.some((id) => id.equals(other)));
+
+async function ping(conversationId: ObjectId, other: ObjectId, req: Request, kind: "message" | "read") {
+  const people = [...(await studioModel.audienceOf(other, "messages")), ...(kind === "message" ? [req.user!.actingFor?.personId ?? req.user!.id] : [])];
+  await publish(people, { kind, conversationId: String(conversationId) });
+}
 
 const otherOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => !p.userId.equals(me))!;
 const mineOf = (conversation: ConversationDoc, me: ObjectId) => conversation.participants.find((p) => p.userId.equals(me))!;
@@ -127,6 +134,7 @@ async function start(req: Request, res: Response) {
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
   const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work);
   if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
+  await ping(conversation._id, otherId, req, "message");
   sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id) } });
 }
 
@@ -137,7 +145,10 @@ async function thread(req: Request, res: Response) {
   const other = await userModel.findById(otherOf(conversation, me._id).userId);
   const [rows, why] = await Promise.all([messageModel.page(conversation._id, { ...query, limit: PAGE }), reason(me, other, conversation, null)]);
   const newest = rows.at(-1)?.seq ?? 0;
-  if (query.before === undefined && newest > mineOf(conversation, me._id).lastReadSeq) await messageModel.markRead(conversation._id, me._id, newest);
+  if (query.before === undefined && newest > mineOf(conversation, me._id).lastReadSeq) {
+    await messageModel.markRead(conversation._id, me._id, newest);
+    await ping(conversation._id, otherOf(conversation, me._id).userId, req, "read");
+  }
   sendResponse(res, {
     message: "Messages",
     data: {
@@ -161,6 +172,7 @@ async function reply(req: Request, res: Response) {
   const why = await reason(me, other, conversation, work);
   if (why) throw new AppError(403, why);
   const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work);
+  await ping(conversation._id, otherOf(conversation, me._id).userId, req, "message");
   sendResponse(res, { statusCode: 201, message: "Sent", data: view(message, me._id) });
 }
 

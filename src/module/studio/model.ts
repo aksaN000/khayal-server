@@ -112,7 +112,13 @@ function membersWith(studio: Pick<UserDoc, "ownerId" | "members" | "roles">, per
   return (studio.members ?? []).filter((m) => (studio.ownerId && m.userId.equals(studio.ownerId)) || (m.roleId && allowed.has(String(m.roleId)))).map((m) => m.userId);
 }
 
+async function audienceOf(id: ObjectId, permission: StudioPermission) {
+  const studio = await users().findOne({ _id: id, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
+  return studio ? membersWith(studio, permission) : [id];
+}
+
 export const studioModel = {
+  audienceOf,
   create,
   findStudio,
   studiosOf,

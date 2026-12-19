@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
+import { publish } from "../../utils/realtime.js";
 import type { NotificationDoc, NotifyPref, StudioPermission, UserDoc } from "../../types/index.js";
 
 const notifications = () => getDB().collection<NotificationDoc>("notifications");
@@ -44,6 +45,7 @@ async function notify(userId: ObjectId, type: string, message: string, link: str
   const pref = PREF_FOR[type];
   if (pref && (await users().countDocuments({ _id: userId, [`notify.${pref}`]: false }, { limit: 1 }))) return;
   await notifications().insertOne({ userId, type, message, link, read: false, createdAt: new Date() } as NotificationDoc);
+  await publish([userId], { kind: "notification" });
 }
 
 async function notifyMany(userIds: ObjectId[], type: string, message: string, link: string) {
@@ -53,6 +55,7 @@ async function notifyMany(userIds: ObjectId[], type: string, message: string, li
   if (userIds.length === 0) return;
   const createdAt = new Date();
   await notifications().insertMany(userIds.map((userId) => ({ userId, type, message, link, read: false, createdAt }) as NotificationDoc));
+  await publish(userIds, { kind: "notification" });
 }
 
 async function listFor(userId: ObjectId, limit: number) {
