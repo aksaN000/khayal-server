@@ -1,8 +1,9 @@
 import type { Content, FunctionDeclaration, GoogleGenAI, Part, Type } from "@google/genai";
 import { ObjectId } from "mongodb";
 import { env } from "../../config/env.js";
-import { COLOURS } from "../../utils/colour.js";
+import { type Colour, COLOURS, coloursOf, type Swatch } from "../../utils/colour.js";
 import { AppError } from "../../utils/AppError.js";
+import type { ListingDoc } from "../../types/index.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { siteGuide } from "./knowledge.js";
 import { isLive } from "../site/model.js";
@@ -283,6 +284,24 @@ export type RubaiCard = { id: string; title: string; artist: string; studio: str
 
 const AMOUNT = /(?:৳|tk\.?|bdt|taka)\s?(\d[\d,]*)|(\d[\d,]{2,})\s?(?:৳|tk\b|bdt|taka)/gi;
 
+type CardRow = Pick<ListingDoc, "_id" | "title" | "original" | "seller" | "images" | "price" | "widthCm" | "heightCm" | "framed" | "kind" | "status">;
+
+function cardOf(row: CardRow, why: string): RubaiCard {
+  return {
+    id: String(row._id),
+    title: row.title,
+    artist: row.original?.artist ?? row.seller.businessName ?? row.seller.name,
+    studio: row.seller.businessName ?? row.seller.name,
+    image: row.images[0]?.thumb ?? row.images[0]?.url ?? "",
+    price: row.price,
+    size: `${row.widthCm} × ${row.heightCm} cm`,
+    framed: row.framed,
+    type: row.kind === "print" ? "Fine-art print" : "Original",
+    why,
+    available: row.status === "approved",
+  };
+}
+
 const FOLLOW_UPS_AFTER_WORKS = ["Show me more like these", "Something smaller", "What about originals only?"];
 const FOLLOW_UPS = ["Find a work for my room", "How do custom pieces work?", "What is on show now?"];
 
@@ -339,22 +358,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
   const byId = new Map(verified.map((row) => [String(row._id), row]));
   const cards: RubaiCard[] = picks
     .filter((pick) => byId.has(pick.id) && (seen.has(pick.id) || history.some((m) => m.text.includes(pick.id))))
-    .map((pick) => {
-      const row = byId.get(pick.id)!;
-      return {
-        id: pick.id,
-        title: row.title,
-        artist: row.original?.artist ?? row.seller.businessName ?? row.seller.name,
-        studio: row.seller.businessName ?? row.seller.name,
-        image: row.images[0]?.thumb ?? row.images[0]?.url ?? "",
-        price: row.price,
-        size: `${row.widthCm} × ${row.heightCm} cm`,
-        framed: row.framed,
-        type: row.kind === "print" ? "Fine-art print" : "Original",
-        why: pick.why,
-        available: row.status === "approved",
-      };
-    });
+    .map((pick) => cardOf(byId.get(pick.id)!, pick.why));
 
   const allowed = new Set<number>([...cards.flatMap((card) => [card.price]), ...[...(history.at(-1)?.text ?? "").matchAll(/\d[\d,]*/g)].map((m) => Number(m[0].replace(/,/g, "")))]);
   const reply = text
@@ -478,4 +482,37 @@ Write in ${language === "bn" ? "Bangla" : "English (British spelling)"}:
   } catch (error) {
     friendly(error);
   }
+}
+
+const SHARED: Record<Colour, string> = {
+  red: "reds",
+  earth: "earthy browns",
+  gold: "golds",
+  green: "greens",
+  teal: "teals",
+  blue: "blues",
+  violet: "violets",
+  rose: "rose pinks",
+  ink: "ink and paper tones",
+};
+
+// Works that look like a visitor's photo: the photo is read once in the same space as the works' fingerprints, and never stored.
+export async function findByPhoto(image: { mimeType: string; data: string }, palette: Swatch[]) {
+  let vector: number[] | null = null;
+  try {
+    const result = await (await ai()).models.embedContent({ model: EMBED_MODEL, contents: [{ parts: [{ inlineData: image }] }], config: { outputDimensionality: EMBED_DIMS } });
+    vector = result.embeddings?.[0]?.values ?? null;
+  } catch (error) {
+    friendly(error);
+  }
+  if (!vector) throw new AppError(503, "Rubai could not read that photo. Please try another one.");
+  const rows = (await rubaiModel.search({ vector, limit: 8 })) as (CardRow & { colours?: Colour[]; score?: number })[];
+  // without vector search the model falls back to popular works, which would not be an honest answer here
+  if (!rows.length || rows[0].score === undefined) throw new AppError(503, "Finding works by photo is not available just now. Please try again later.");
+  const families = coloursOf(palette);
+  const cards = rows.map((row) => {
+    const shared = families.find((family) => row.colours?.includes(family));
+    return cardOf(row, shared ? `Shares the ${SHARED[shared]} of your photo` : "Close in feeling and composition");
+  });
+  return { families, cards };
 }

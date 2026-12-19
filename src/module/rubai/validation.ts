@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paletteSchema } from "../listing/validation.js";
 
 export const chatSchema = z.object({
   messages: z
@@ -41,4 +42,13 @@ export const describeSchema = z.object({
 export const altSchema = z.object({
   imageUrl: z.url({ protocol: /^https$/, error: "Add a photo first" }),
   language: z.enum(["en", "bn"]).default("en"),
+});
+
+// a small copy of the visitor's photo, made in the browser; it is read once and never stored
+export const photoSchema = z.object({
+  image: z.object({
+    mimeType: z.enum(["image/jpeg", "image/png", "image/webp"], { error: "Use a JPEG, PNG or WebP photo" }),
+    data: z.string().min(100).max(170_000, "The photo is too large").regex(/^[A-Za-z0-9+/]+=*$/, "The photo could not be read"),
+  }),
+  palette: paletteSchema.default([]),
 });

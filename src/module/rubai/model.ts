@@ -34,6 +34,7 @@ const PUBLIC: Document = {
   "original.artist": 1,
   "original.date": 1,
   views: 1,
+  colours: 1,
 };
 
 const DETAIL: Document = Object.fromEntries(Object.entries(PUBLIC).filter(([key]) => !key.startsWith("original.")));

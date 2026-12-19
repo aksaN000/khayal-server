@@ -25,6 +25,9 @@ const originalSchema = z.object({
   license: z.string().trim().max(60).default(""),
 });
 
+// the main colours of a photo, read in the browser
+export const paletteSchema = z.array(z.object({ hex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), share: z.number().min(0).max(1) })).max(8);
+
 const listingFields = {
   title: z.string({ error: "Give the work a title" }).trim().min(3, "The title must be at least 3 characters").max(100, "The title is too long"),
   description: z
@@ -34,10 +37,7 @@ const listingFields = {
     .max(3000, "Keep the description under 3000 characters"),
   images: z.array(imageSchema).min(1, "Add at least one photo of the work").max(8, "You can add up to 8 photos"),
   // read from the first photo in the browser
-  palette: z
-    .array(z.object({ hex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), share: z.number().min(0).max(1) }))
-    .max(8)
-    .nullable(),
+  palette: paletteSchema.nullable(),
   price: z.number({ error: "Enter a price" }).int("Use a whole number of taka").min(100, "The price must be at least 100 taka").max(10_000_000, "The price is too high"),
   categoryId: objectId,
   newCategory: z

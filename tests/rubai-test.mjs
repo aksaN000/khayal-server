@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
+import { account, call, check, cleanup, db, summary, token, vectorSearch } from "./helpers.mjs";
 
 const tag = Date.now();
 const E = { seller: `t.seller.${tag}@example.com`, user: `t.user.${tag}@example.com` };
@@ -74,6 +74,18 @@ try {
   check("describe: suggests a title only when none is given", typeof rich.body.data?.title === "string" && rich.body.data.title.length > 0);
   const bn = await patient("POST", "/rubai/describe", T.seller, { imageUrls: [img], language: "bn" });
   check("describe: Bangla draft", bn.status === 200 && /[\u0980-\u09FF]/.test(bn.body.data.description), JSON.stringify(bn.body).slice(0, 200));
+
+  // finding works by photo
+  check("photo: only JPEG, PNG or WebP -> 400", (await call("POST", "/rubai/photo", null, { image: { mimeType: "image/gif", data: "A".repeat(200) } })).status === 400);
+  check("photo: data that is not an image -> 400", (await call("POST", "/rubai/photo", null, { image: { mimeType: "image/jpeg", data: "not an image!".repeat(20) } })).status === 400);
+  if (vectorSearch) {
+    const bytes = Buffer.from(await (await fetch(img)).arrayBuffer()).toString("base64");
+    const found = await patient("POST", "/rubai/photo", null, { image: { mimeType: "image/webp", data: bytes }, palette: [{ hex: "#9E361B", share: 0.76 }, { hex: "#9E9898", share: 0.2 }] });
+    check("photo: finds works close to it", found.status === 200 && found.body.data.cards.length > 0, JSON.stringify(found.body).slice(0, 200));
+    check("photo: every card is a real work at its real price", await verifyCards(found.body.data?.cards ?? []));
+    check("photo: reads the photo's colours", found.body.data?.families?.includes("red"));
+    check("photo: says why each work matched", (found.body.data?.cards ?? []).every((card) => card.why.length > 0));
+  }
   console.log("  EN draft:", d.body.data?.description);
 } finally {
   await cleanup();

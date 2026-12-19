@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
-import { chat, describeImage, draftListing } from "./service.js";
+import { chat, describeImage, draftListing, findByPhoto } from "./service.js";
 
 async function ask(req: Request, res: Response) {
   rateLimit(`rubai:${req.user?.id ?? req.ip ?? "guest"}`, 20, 10 * 60 * 1000, "You have asked Rubai a lot in the last few minutes. Please wait a little and try again.");
@@ -21,4 +21,10 @@ async function altText(req: Request, res: Response) {
   sendResponse(res, { message: "Alt text drafted. Please check it describes your photo.", data: { altText: data.altText } });
 }
 
-export const rubaiController = { ask, describe, altText };
+async function byPhoto(req: Request, res: Response) {
+  rateLimit(`rubai-photo:${req.user?.id ?? req.ip ?? "guest"}`, 8, 10 * 60 * 1000, "You have searched with several photos already. Please wait a few minutes.");
+  const data = await findByPhoto(req.body.image, req.body.palette);
+  sendResponse(res, { message: "Works close to your photo", data });
+}
+
+export const rubaiController = { ask, describe, altText, byPhoto };
