@@ -12,6 +12,7 @@ import { applicationModel } from "./model.js";
 import { listQuery } from "./validation.js";
 import { realOnly } from "../site/model.js";
 import { settledPage } from "../../utils/paging.js";
+import { auditAs } from "../../middleware/audited.js";
 
 async function apply(req: Request, res: Response) {
   const userId = toObjectId(req.user!.id)!;
@@ -77,6 +78,7 @@ async function review(req: Request, res: Response) {
     reviewedAt: new Date(),
   });
   if (!application) throw new AppError(409, "This application was already reviewed or does not exist");
+  auditAs(res, application.applicant.name, `/people/${String(application.userId)}`);
 
   const user = await applicationModel.findUser(application.userId);
   const shop = application.type !== "verify";

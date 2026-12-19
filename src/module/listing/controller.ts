@@ -21,6 +21,7 @@ import { featuredFilter, realOnly } from "../site/model.js";
 import { coloursOf } from "../../utils/colour.js";
 import { visibleCity } from "../../utils/privacy.js";
 import { settledPage } from "../../utils/paging.js";
+import { auditAs } from "../../middleware/audited.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -125,6 +126,7 @@ async function setWorkOfTheWeek(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
+  auditAs(res, listing.title, `/listings/${String(id)}`);
   if (listing.status !== "approved" || listing.customFor) throw new AppError(409, "Only a live work on public view can be the work of the week");
   await listingModel.setWeekPick(id);
   // the work of the week is shown among the featured works too
@@ -318,6 +320,7 @@ async function reviewListing(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
+  auditAs(res, listing.title, `/listings/${String(id)}`);
   if (listing.status === "sold") throw new AppError(409, "A sold work cannot be reviewed again");
   if (listing.customFor) throw new AppError(409, "A custom piece is kept for one person and is not reviewed for the public");
 
@@ -358,6 +361,7 @@ async function featureListing(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
+  auditAs(res, listing.title, `/listings/${String(id)}`);
   if (req.body.isFeatured && listing.status !== "approved") throw new AppError(409, "Only live works can be featured");
   const data = await listingModel.update(id, req.body.isFeatured ? { isFeatured: true, featuredAt: new Date() } : { isFeatured: false });
   sendResponse(res, { message: req.body.isFeatured ? "The work is now featured" : "The work is no longer featured", data });

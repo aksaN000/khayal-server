@@ -85,6 +85,12 @@ try {
   check("admin chooses the work of the week, and it is featured too", weekly.status === 200 && weekly.body.data.isFeatured === true, JSON.stringify(weekly.body).slice(0, 160));
   const shown = (await call("GET", "/listings/week")).body.data;
   check("the home page gets the chosen work", shown?.chosen === true && shown.work._id === id);
+  // the team log keeps what admins did, named, and nothing that failed
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const log = (await call("GET", "/audit?area=work", T.admin)).body.data?.items ?? [];
+  check("the team log records the work of the week, with the work's title", log.some((e) => e.action === "work.week" && e.targetId === id && typeof e.label === "string"));
+  check("a refused action is not logged", !log.some((e) => e.action === "work.review" && e.targetId === "0123456789abcdef01234567"));
+  check("only admins read the team log -> 403", (await call("GET", "/audit", T.seller)).status === 403);
   await db.collection("meta").updateOne({ _id: "work-of-the-week" }, { $set: { at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) } });
   const later = (await call("GET", "/listings/week")).body.data;
   check("after seven days the most viewed featured work comes back", later?.chosen === false && later.work._id !== id);
@@ -132,6 +138,7 @@ try {
   await db.collection("listingViews").deleteMany({ listingId: { $in: gone } });
   await db.collection("listings").deleteMany({ sellerId: { $in: ids } });
   await db.collection("categories").deleteMany({ name: new RegExp(`^Test Acrylic ${tag}`) });
+  await db.collection("auditLog").deleteMany({ adminId: { $in: ids } });
   await db.collection("user").deleteMany({ _id: { $in: ids } });
   await mongo.close();
   console.log(`\n${pass} passed, ${fail} failed (test accounts and data removed)`);

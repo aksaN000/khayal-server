@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { audited } from "../../middleware/audited.js";
 import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -22,8 +23,8 @@ router.post("/:id/view", optionalUser, listingController.recordView);
 router.post("/", verifyToken, actAs("works"), verifySeller, validateRequest(createListingSchema), listingController.createListing);
 router.patch("/:id", verifyToken, actAs("works"), verifySeller, validateRequest(updateListingSchema), listingController.updateListing);
 router.delete("/:id", verifyToken, actAs("works"), listingController.deleteListing);
-router.patch("/:id/review", verifyToken, verifyAdmin, validateRequest(reviewListingSchema), listingController.reviewListing);
-router.patch("/:id/week", verifyToken, verifyAdmin, listingController.setWorkOfTheWeek);
-router.patch("/:id/feature", verifyToken, verifyAdmin, validateRequest(featureListingSchema), listingController.featureListing);
+router.patch("/:id/review", verifyToken, verifyAdmin, audited("work.review"), validateRequest(reviewListingSchema), listingController.reviewListing);
+router.patch("/:id/week", verifyToken, verifyAdmin, audited("work.week"), listingController.setWorkOfTheWeek);
+router.patch("/:id/feature", verifyToken, verifyAdmin, audited("work.feature"), validateRequest(featureListingSchema), listingController.featureListing);
 
 export const listingRoutes = router;

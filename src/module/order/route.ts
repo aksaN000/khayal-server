@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { audited } from "../../middleware/audited.js";
 import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -20,9 +21,9 @@ router.post("/:id/abandon", verifyToken, orderController.abandon);
 router.patch("/:id/ship", verifyToken, actAs("orders"), verifySeller, validateRequest(shipSchema), orderController.ship);
 router.patch("/:id/deliver", verifyToken, orderController.deliver);
 router.patch("/:id/cancel", verifyToken, orderController.cancel);
-router.patch("/:id/refund", verifyToken, verifyAdmin, validateRequest(refundSchema), orderController.refund);
+router.patch("/:id/refund", verifyToken, verifyAdmin, audited("order.refund"), validateRequest(refundSchema), orderController.refund);
 router.post("/:id/problem", verifyToken, validateRequest(problemSchema), orderController.problem);
 router.patch("/:id/problem/reply", verifyToken, actAs("orders"), verifySeller, validateRequest(replySchema), orderController.reply);
-router.patch("/:id/problem/decide", verifyToken, verifyAdmin, validateRequest(decideSchema), orderController.decide);
+router.patch("/:id/problem/decide", verifyToken, verifyAdmin, audited("order.decide"), validateRequest(decideSchema), orderController.decide);
 
 export const orderRoutes = router;

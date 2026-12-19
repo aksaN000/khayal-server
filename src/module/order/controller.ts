@@ -23,6 +23,7 @@ import { type OrderListQuery, orderListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { realOnly } from "../site/model.js";
 import { sellerKind } from "../../utils/artist.js";
+import { auditAs } from "../../middleware/audited.js";
 
 const SORTS: Record<OrderListQuery["sort"], Sort> = {
   newest: { createdAt: -1 },
@@ -122,6 +123,7 @@ async function cancel(req: Request, res: Response) {
 
 async function refund(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["admin"]);
+  auditAs(res, order.listing.title, `/dashboard/admin/orders?search=${String(order._id).slice(-8)}`);
   sendResponse(res, { message: "The refund was sent", data: await refundByAdmin(order, req.body.amount, req.body.note) });
 }
 
@@ -137,6 +139,7 @@ async function reply(req: Request, res: Response) {
 
 async function decide(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["admin"]);
+  auditAs(res, order.listing.title, `/dashboard/admin/orders?search=${String(order._id).slice(-8)}`);
   sendResponse(res, { message: "The decision was saved and both sides were told", data: await decideProblem(order, req.body.outcome, req.body.amount, req.body.note) });
 }
 

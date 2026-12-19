@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { audited } from "../../middleware/audited.js";
 import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -17,8 +18,8 @@ router.delete("/mine/:id", ...curator, showController.withdraw);
 router.post("/:id/remind", verifyToken, showController.remind);
 router.get("/of/:id", showController.showsOf);
 router.get("/:slug", optionalUser, actAs("shows", { optional: true }), showController.getShow);
-router.post("/", verifyToken, verifyAdmin, validateRequest(createShowSchema), showController.createShow);
-router.patch("/:id", verifyToken, verifyAdmin, validateRequest(updateShowSchema), showController.updateShow);
-router.delete("/:id", verifyToken, verifyAdmin, showController.deleteShow);
+router.post("/", verifyToken, verifyAdmin, audited("show.create"), validateRequest(createShowSchema), showController.createShow);
+router.patch("/:id", verifyToken, verifyAdmin, audited("show.edit"), validateRequest(updateShowSchema), showController.updateShow);
+router.delete("/:id", verifyToken, verifyAdmin, audited("show.delete"), showController.deleteShow);
 
 export const showRoutes = router;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { audited } from "../../middleware/audited.js";
 import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -20,7 +21,7 @@ router.post("/:id/erase", userController.erase);
 router.post("/:id/block", verifyToken, actAs("messages", { optional: true }), userController.block);
 router.delete("/:id/block", verifyToken, actAs("messages", { optional: true }), userController.unblock);
 router.get("/:id", verifyToken, verifyAdmin, userController.getUser);
-router.patch("/:id/ban", verifyToken, verifyAdmin, validateRequest(banSchema), userController.setBan);
-router.patch("/:id/promote", verifyToken, verifyAdmin, userController.promoteToSeller);
+router.patch("/:id/ban", verifyToken, verifyAdmin, audited("person.ban"), validateRequest(banSchema), userController.setBan);
+router.patch("/:id/promote", verifyToken, verifyAdmin, audited("person.promote"), userController.promoteToSeller);
 
 export const userRoutes = router;

@@ -15,6 +15,7 @@ import { followModel } from "../follow/model.js";
 import { directoryQuery, userListQuery } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { realOnly } from "../site/model.js";
+import { auditAs } from "../../middleware/audited.js";
 
 const SHOP_ONLY = ["businessName", "businessDescription", "coverImage"] as const;
 const ARTIST_ONLY = ["portfolioUrl", "profileCover"] as const;
@@ -73,6 +74,7 @@ async function setBan(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid user id");
   if (req.params.id === req.user!.id) throw new AppError(400, "You cannot suspend your own account");
   const user = await userModel.setBanned(id, req.body.isBanned);
+  if (user) auditAs(res, user.businessName ?? user.name, `/people/${String(id)}`);
   sendResponse(res, { message: req.body.isBanned ? "The account is suspended and its works are hidden" : "The account is active again", data: user });
 }
 
@@ -80,6 +82,7 @@ async function promoteToSeller(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid user id");
   const target = await userModel.findById(id);
+  if (target) auditAs(res, target.name, `/people/${String(id)}`);
   if (!target) throw new AppError(404, "User not found");
   if (target.role === "admin") throw new AppError(400, "An admin cannot become an artist account");
   const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true });

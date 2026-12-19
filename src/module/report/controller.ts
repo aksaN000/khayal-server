@@ -11,6 +11,7 @@ import { userModel } from "../user/model.js";
 import { reportModel } from "./model.js";
 import { realOnly } from "../site/model.js";
 import { settledPage } from "../../utils/paging.js";
+import { auditAs } from "../../middleware/audited.js";
 
 const listSchema = z.object({
   status: z.enum(["open", "actioned", "dismissed", "all"]).default("open").catch("open"),
@@ -60,6 +61,7 @@ async function resolveReport(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid report id");
   const report = await reportModel.findById(id);
   if (!report) throw new AppError(404, "Report not found");
+  auditAs(res, `${report.targetType} by ${report.snapshot.writerName ?? report.snapshot.authorName ?? "unknown"}`);
   if (report.status !== "open") throw new AppError(409, "This report was already handled");
   const action = req.body.action as "hide" | "ban" | "dismiss";
   const note = (req.body.note as string | undefined)?.trim() || "It breaks Khayal's community rules";
@@ -97,6 +99,7 @@ async function restoreReport(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid report id");
   const report = await reportModel.findById(id);
   if (!report || report.action !== "hidden") throw new AppError(409, "Only hidden content can be put back");
+  auditAs(res, `${report.targetType} by ${report.snapshot.authorName ?? "unknown"}`);
   if (report.targetType === "message") throw new AppError(409, "A withdrawn message cannot come back");
   if (!(await reportModel.unhide(report.targetType, report.targetId))) throw new AppError(409, "It is already back, or no longer exists");
   await reportModel.markRestored(report.targetType, report.targetId);
