@@ -104,12 +104,14 @@ async function expireCheckouts(now: Date) {
   return stale.length;
 }
 
-function findUnshippedSince(before: Date) {
-  return orders().find({ status: "confirmed", paymentStatus: "paid", paidAt: { $lte: before } }).toArray();
+const notSample = (skip: boolean) => (skip ? { seed: { $ne: true } } : {});
+
+function findUnshippedSince(before: Date, skipSamples = false) {
+  return orders().find({ status: "confirmed", paymentStatus: "paid", paidAt: { $lte: before }, ...notSample(skipSamples) }).toArray();
 }
 
-function findShippedSince(before: Date) {
-  return orders().find({ status: "shipped", shippedAt: { $lte: before }, problem: null }).toArray();
+function findShippedSince(before: Date, skipSamples = false) {
+  return orders().find({ status: "shipped", shippedAt: { $lte: before }, problem: null, ...notSample(skipSamples) }).toArray();
 }
 
 export const orderModel = {

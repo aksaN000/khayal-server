@@ -22,3 +22,13 @@ export async function sampleOnly(sellerId: ObjectId) {
   const seller = await getDB().collection<UserDoc>("user").findOne({ _id: sellerId }, { projection: { email: 1, kind: 1, ownerId: 1, members: 1, roles: 1 } });
   return seller ? demoCan(seller, "orders") : false;
 }
+
+// A shop that is part of the sample content: a sample or demo account, a seeded studio, or a studio one of them owns.
+export async function sampleSeller(sellerId: ObjectId) {
+  const users = getDB().collection<UserDoc & { seed?: boolean }>("user");
+  const seller = await users.findOne({ _id: sellerId }, { projection: { email: 1, kind: 1, ownerId: 1, seed: 1 } });
+  if (!seller) return false;
+  if (isSample(seller) || seller.seed) return true;
+  const owner = seller.kind === "studio" && seller.ownerId ? await users.findOne({ _id: seller.ownerId }, { projection: { email: 1 } }) : null;
+  return Boolean(owner && isSample(owner));
+}

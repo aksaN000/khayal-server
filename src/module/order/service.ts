@@ -1,7 +1,8 @@
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { accessOf } from "../../utils/studio.js";
-import { isDemo, SAMPLE_ONLY_MESSAGE, sampleOnly } from "../../utils/demo.js";
+import { isDemo, SAMPLE_ONLY_MESSAGE, sampleOnly, sampleSeller } from "../../utils/demo.js";
+import { isLive } from "../site/model.js";
 import type { AuthUser, OrderDoc, OrderEvent, PaymentMethod, ShippingAddress, UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { notificationModel } from "../notification/model.js";
@@ -36,6 +37,8 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   if (studio && accessOf(studio, buyerId)) throw new AppError(400, "This work belongs to a studio you are part of");
   // demo-run shops take no orders from real people, whose details every visitor could read; demo accounts may try it with each other
   if (!isDemo(user) && (await sampleOnly(listing.sellerId))) throw new AppError(403, SAMPLE_ONLY_MESSAGE);
+  // and demo accounts never place orders with real artists, who would have to answer them
+  if (isDemo(user) && !(await sampleSeller(listing.sellerId))) throw new AppError(403, "Demo accounts collect from the sample shops only. Create your own account to collect from real artists.");
 
   const existing = await orderModel.findOpenCheckout(buyerId, listingId, now);
   if (existing && existing.method === input.method && existing.checkoutUrl) {
@@ -152,14 +155,23 @@ export async function cancelPaidOrder(order: OrderDoc, by: "buyer" | "system", n
   if (order.status !== "confirmed" || order.paymentStatus !== "paid") throw new AppError(409, "Only paid orders that have not shipped can be cancelled");
   const claimed = await orderModel.transition(order._id, { status: "confirmed" }, { status: "cancelled" }, event("cancelled", note, by));
   if (!claimed) throw new AppError(409, "This order changed just now. Please refresh.");
-  const refunded = await refundOrder(claimed, claimed.amount, by === "buyer" ? "buyer_cancelled" : "not_shipped");
-  const updated = await orderModel.transition(
-    order._id,
-    {},
-    { status: "refunded", paymentStatus: "refunded", refundedAmount: claimed.refundedAmount + refunded },
-    event("refunded", `${refunded.toLocaleString("en-IN")} taka refunded in full`, "system"),
-  );
+  // the work is free again whatever happens with the refund
   await orderModel.relistListing(order.listingId);
+  let updated: OrderDoc | null;
+  try {
+    const refunded = await refundOrder(claimed, claimed.amount, by === "buyer" ? "buyer_cancelled" : "not_shipped");
+    updated = await orderModel.transition(
+      order._id,
+      {},
+      { status: "refunded", paymentStatus: "refunded", refundedAmount: claimed.refundedAmount + refunded },
+      event("refunded", `${refunded.toLocaleString("en-IN")} taka refunded in full`, "system"),
+    );
+  } catch {
+    // still cancelled and paid, which puts it in front of the admin to refund by hand
+    updated = await orderModel.transition(order._id, {}, {}, event("cancelled", "The payment provider did not confirm the refund yet. Khayal will finish it by hand.", "system"));
+    await notificationModel.notify(order.sellerId, "order_cancelled", `The order for "${order.listing.title}" was cancelled. The work is available again.`, orderLink(order, "seller"));
+    return updated!;
+  }
   await Promise.all([
     notificationModel.notify(order.buyerId, "order_refunded", `Your order for "${order.listing.title}" was cancelled and fully refunded.`, orderLink(order, "buyer")),
     notificationModel.notify(order.sellerId, "order_cancelled", `The order for "${order.listing.title}" was cancelled. The work is available again.`, orderLink(order, "seller")),
@@ -243,13 +255,15 @@ export async function runProtection(force = false) {
   if (!force && now - lastRun < 60 * 1000) return null;
   lastRun = now;
   const expired = await orderModel.expireCheckouts(new Date(now));
+  // in Live the sample orders sit still, so switching back to Demo finds them as they were
+  const skipSamples = await isLive();
   let cancelled = 0;
-  for (const order of await orderModel.findUnshippedSince(new Date(now - SHIP_WITHIN_DAYS * DAY))) {
+  for (const order of await orderModel.findUnshippedSince(new Date(now - SHIP_WITHIN_DAYS * DAY), skipSamples)) {
     await cancelPaidOrder(order, "system", `Cancelled automatically because the studio did not ship within ${SHIP_WITHIN_DAYS} days`).catch(() => null);
     cancelled++;
   }
   let delivered = 0;
-  for (const order of await orderModel.findShippedSince(new Date(now - CONFIRM_WITHIN_DAYS * DAY))) {
+  for (const order of await orderModel.findShippedSince(new Date(now - CONFIRM_WITHIN_DAYS * DAY), skipSamples)) {
     await confirmDelivery(order, "system").catch(() => null);
     delivered++;
   }
