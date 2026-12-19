@@ -12,6 +12,7 @@ import { notificationModel } from "../notification/model.js";
 import { userModel } from "../user/model.js";
 import { studioModel } from "./model.js";
 import { isDemo } from "../../utils/demo.js";
+import { auditAs } from "../../middleware/audited.js";
 
 const MAX_ROLES = 12;
 const PERMISSION_NAMES: Record<StudioPermission, string> = { works: "works", orders: "orders", messages: "messages", posts: "posts", shows: "shows", team: "team", settings: "the studio page" };
@@ -287,24 +288,51 @@ async function leave(req: Request, res: Response) {
   sendResponse(res, { message: `You left ${studio.name}` });
 }
 
-async function transfer(req: Request, res: Response) {
-  const { studio, access } = await loadStudio(req, null);
-  if (!access.owner) throw new AppError(403, "Only the owner can hand over the studio");
-  await notSample(req);
-  const userId = toObjectId(req.body.userId)!;
+// Hands a studio to one of its members, by its owner or by the Khayal team. The new owner must be able to sign in,
+// and the old owner keeps every right (a role that has them all, or a new Partner role).
+async function handOver(studio: UserDoc, userId: ObjectId) {
   const member = (studio.members ?? []).find((m) => m.userId.equals(userId));
-  if (!member || userId.equals(meOf(req))) throw new AppError(400, "Choose someone who is already part of the studio");
+  if (!member || studio.ownerId?.equals(userId)) throw new AppError(400, "Choose someone who is already part of the studio");
   const next = await userModel.findById(userId);
   if (!next || next.isBanned) throw new AppError(409, "This person's account is suspended, so they cannot look after the studio");
-  // the old owner keeps every right: a role that has them all, or a new Partner role
   let keep = (studio.roles ?? []).find((r) => STUDIO_PERMISSIONS.every((p) => r.permissions.includes(p)))?._id;
   if (!keep) {
     keep = new ObjectId();
     await studioModel.setRoles(studio._id, [...(studio.roles ?? []), { _id: keep, name: "Partner", permissions: [...STUDIO_PERMISSIONS], showOnPage: true }]);
   }
-  await studioModel.transfer(studio._id, meOf(req), userId, keep);
+  await studioModel.transfer(studio._id, studio.ownerId!, userId, keep);
   await notificationModel.notify(userId, "studio_owner", `You are now the owner of ${studio.name}.`, `/dashboard/studio/${studio._id}`);
+}
+
+async function transfer(req: Request, res: Response) {
+  const { studio, access } = await loadStudio(req, null);
+  if (!access.owner) throw new AppError(403, "Only the owner can hand over the studio");
+  await notSample(req);
+  await handOver(studio, toObjectId(req.body.userId)!);
   sendResponse(res, { message: "Ownership handed over" });
 }
 
-export const studioController = { mine, profile, updateProfile, team, addRole, updateRole, deleteRole, invite, cancelInvite, myInvites, accept, decline, setRole, removeMember, leave, transfer };
+// For the team: a studio's people, so a studio whose owner was suspended can still be handed on
+async function peopleForAdmin(req: Request, res: Response) {
+  const studio = await studioModel.findStudio(toObjectId(req.params.id)!);
+  if (!studio) throw new AppError(404, "This studio could not be found");
+  const people = new Map((await studioModel.people((studio.members ?? []).map((m) => m.userId))).map((p) => [String(p._id), p]));
+  const members = (studio.members ?? [])
+    .map((m) => {
+      const person = people.get(String(m.userId));
+      return person ? { person: personCard(person), owner: Boolean(studio.ownerId?.equals(m.userId)), suspended: Boolean(person.isBanned) } : null;
+    })
+    .filter(Boolean);
+  sendResponse(res, { message: "Studio people", data: members });
+}
+
+async function handOverByAdmin(req: Request, res: Response) {
+  const studio = await studioModel.findStudio(toObjectId(req.params.id)!);
+  if (!studio) throw new AppError(404, "This studio could not be found");
+  auditAs(res, studio.name, `/artists/${String(studio._id)}`);
+  await handOver(studio, toObjectId(req.body.userId)!);
+  if (studio.ownerId) await notificationModel.notify(studio.ownerId, "studio_owner_changed", `The Khayal team handed ${studio.name} to another member.`, "/dashboard/studios");
+  sendResponse(res, { message: "The studio has a new owner" });
+}
+
+export const studioController = { peopleForAdmin, handOverByAdmin, mine, profile, updateProfile, team, addRole, updateRole, deleteRole, invite, cancelInvite, myInvites, accept, decline, setRole, removeMember, leave, transfer };

@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { audited } from "../../middleware/audited.js";
+import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyToken } from "../../middleware/verifyToken.js";
 import { studioController } from "./controller.js";
@@ -8,6 +10,8 @@ const router = Router();
 
 router.use(verifyToken);
 router.get("/mine", studioController.mine);
+router.get("/:id/people", verifyAdmin, studioController.peopleForAdmin);
+router.post("/:id/owner", verifyAdmin, audited("studio.handOver"), validateRequest(transferSchema), studioController.handOverByAdmin);
 router.get("/invites/mine", studioController.myInvites);
 router.post("/invites/:inviteId/accept", studioController.accept);
 router.post("/invites/:inviteId/decline", studioController.decline);

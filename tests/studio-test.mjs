@@ -136,6 +136,14 @@ try {
   check("not to a suspended member -> 409", (await call("POST", `/studios/${studioId}/transfer`, T.owner, { userId: id.b })).status === 409);
   check("the team list marks them suspended", (await call("GET", `/studios/${studioId}/team`, T.owner)).body.data.members.find((m) => m.person._id === id.b)?.suspended === true);
   await db.collection("user").updateOne({ _id: new ObjectId(id.b) }, { $set: { isBanned: false } });
+  // the team can see a studio's people and hand it on, for when its owner cannot
+  const teamAdminEmail = `t.studioadmin.${tag}@example.com`;
+  await account(teamAdminEmail);
+  await db.collection("user").updateOne({ email: teamAdminEmail }, { $set: { role: "admin" } });
+  const TA = await token(teamAdminEmail);
+  check("only the team reads a studio's people this way -> 403", (await call("GET", `/studios/${studioId}/people`, T.b)).status === 403);
+  const peopleNow = (await call("GET", `/studios/${studioId}/people`, TA)).body.data ?? [];
+  check("the team sees the studio's people and its owner", peopleNow.some((m) => m.owner && m.person._id === id.owner));
   check("hand over to a member", (await call("POST", `/studios/${studioId}/transfer`, T.owner, { userId: id.b })).status === 200);
   const after = await db.collection("user").findOne({ _id: new ObjectId(studioId) });
   check("new owner, old owner keeps a role with every right", String(after.ownerId) === id.b && after.roles.find((r) => String(r._id) === String(after.members.find((m) => String(m.userId) === id.owner).roleId))?.permissions.length === 7);
