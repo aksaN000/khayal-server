@@ -245,6 +245,8 @@ async function seed() {
       { _id: id },
       {
         $set: {
+          // dates are written fresh on every seed, so a reseed always gives a recent, consistent catalogue
+          createdAt,
           title: work.title,
           description: describe(work, framed, editionSize, size),
           images: [{ url: work.image, thumb: work.thumb, ...(work.zoom ? { zoom: work.zoom } : {}), width: work.width, height: work.height, alt: `${work.title} by ${work.artist}` }],
@@ -277,7 +279,7 @@ async function seed() {
           seed: true,
           updatedAt: createdAt,
         },
-        $setOnInsert: { views: 20 + pick(work.key, "views", 600), holds: [], createdAt },
+        $setOnInsert: { views: 20 + pick(work.key, "views", 600), holds: [] },
         $unset: { edition: "", hold: "" },
       },
       { upsert: true },

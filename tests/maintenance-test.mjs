@@ -12,14 +12,16 @@ try {
   const post = await db.collection("posts").findOne({ seed: true });
   const order = await db.collection("orders").findOne({ seed: true, "timeline.1": { $exists: true } });
   const real = await db.collection("posts").insertOne({ caption: "real post for maintenance test", createdAt: new Date(Date.now() - 5 * DAY) });
-  await db.collection("meta").updateOne({ _id: "sample-clock" }, { $set: { at: new Date(Date.now() - 2 * DAY) } });
+  // two hours is enough to see the shift, and keeps a test database from drifting into the future run after run
+  const HOURS = 2 * 60 * 60 * 1000;
+  await db.collection("meta").updateOne({ _id: "sample-clock" }, { $set: { at: new Date(Date.now() - HOURS) } });
   const res = await run(env.CRON_SECRET);
-  check("daily run -> 200 and shifted about 48 hours", res.status === 200 && Math.abs(res.body.data.shiftedHours - 48) <= 1, JSON.stringify(res.body));
+  check("daily run -> 200 and shifted about 2 hours", res.status === 200 && Math.abs(res.body.data.shiftedHours - 2) <= 1, JSON.stringify(res.body));
   const post2 = await db.collection("posts").findOne({ _id: post._id });
   const moved = post2.createdAt - post.createdAt;
-  check("sample post moved forward 2 days", Math.abs(moved - 2 * DAY) < 60 * 1000, String(moved));
+  check("sample post moved forward 2 hours", Math.abs(moved - HOURS) < 60 * 1000, String(moved));
   const order2 = await db.collection("orders").findOne({ _id: order._id });
-  check("order timeline moved too", Math.abs(order2.timeline[1].at - order.timeline[1].at - 2 * DAY) < 60 * 1000);
+  check("order timeline moved too", Math.abs(order2.timeline[1].at - order.timeline[1].at - HOURS) < 60 * 1000);
   check("real data untouched", (await db.collection("posts").findOne({ _id: real.insertedId })).createdAt.getTime() < Date.now() - 4.9 * DAY);
   await db.collection("posts").deleteOne({ _id: real.insertedId });
   const again = await run(env.CRON_SECRET);
