@@ -1,5 +1,6 @@
 import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
 const tag = Date.now();
+let studioId = null;
 const email = `t.own.${tag}@example.com`, admin = `t.adm.${tag}@example.com`;
 const proof = { nidOrDocument: "https://example.com/nid.jpg", authorshipProof: ["https://example.com/a.jpg", "https://example.com/b.jpg"] };
 const statement = "I paint river boats in gouache and sell the originals myself, one at a time.";
@@ -26,19 +27,20 @@ try {
   check("listed under Artists", (await call("GET", `/users/directory?type=artists&q=${tag}`)).body.data.items.some((p) => p._id === id));
   check("cannot post as a studio without one", [400, 403].includes((await call("POST", "/posts", T, { postAs: "studio", caption: "Trying to post as a studio here." })).status));
 
-  check("add a studio name later", (await call("PATCH", "/users/me", T, { businessName: "Ghat Gouache" })).status === 200);
-  check("work now shows the studio name", (await db.collection("listings").findOne({ _id: (await db.collection("listings").findOne({ title: "Own name test work" }))._id })).seller.name === "Ghat Gouache");
-  check("listed under Studios now", (await call("GET", "/users/directory?type=studios&q=Ghat%20Gouache")).body.data.items.some((p) => p._id === id));
-  const sp = await call("POST", "/posts", T, { postAs: "studio", caption: "A note from the new studio name." });
-  check("can post as the studio", sp.body.data?.author?.type === "studio");
-
-  check("remove the studio name", (await call("PATCH", "/users/me", T, { businessName: "" })).status === 200);
-  const after = await db.collection("listings").findOne({ title: "Own name test work" });
-  check("work back under own name", after.seller.name === `Own Name ${tag}` && after.seller.businessName === null);
-  const moved = await db.collection("posts").findOne({ _id: (await db.collection("posts").findOne({ caption: "A note from the new studio name." }))._id });
-  check("studio post moved to the artist", moved.postedAs === "self" && moved.author.type === "artist");
-  check("profile shows it with personal posts", (await call("GET", `/posts/feed?author=${id}&as=self`)).body.data.items.length === 1);
+  await call("PATCH", "/users/me", T, { businessName: "Ghat Gouache" });
+  check("a person cannot give themselves a studio name", !(await db.collection("user").findOne({ email })).businessName && (await db.collection("listings").findOne({ title: "Own name test work" })).seller.name === `Own Name ${tag}`);
+  const open = await call("POST", "/seller-applications", T, { type: "shop", sellAs: "studio", businessName: `Ghat Gouache ${tag}`, businessDescription: statement });
+  check("an own-name seller can also open a studio", open.status === 201);
+  check("own-name selling again is refused", (await call("POST", "/seller-applications", T, { type: "shop", sellAs: "self", businessDescription: statement })).status === 409);
+  await call("PATCH", `/seller-applications/${open.body.data._id}/review`, A, { decision: "approve" });
+  const studio = await db.collection("user").findOne({ kind: "studio", name: `Ghat Gouache ${tag}` });
+  studioId = studio?._id ?? null;
+  const me = await db.collection("user").findOne({ email });
+  check("the studio opens, and the own shop stays", Boolean(studio) && String(studio.ownerId) === id && me.role === "seller" && me.sellerStatus === "approved");
+  check("own works stay under the artist's name", (await db.collection("listings").findOne({ title: "Own name test work" })).sellerId.equals(me._id));
+  check("listed under Studios now", (await call("GET", `/users/directory?type=studios&q=${tag}`)).body.data.items.some((p) => p._id === String(studio._id)));
 } finally {
+  if (studioId) await db.collection("user").deleteOne({ _id: studioId });
   await cleanup(async (ids) => {
     await db.collection("listings").deleteMany({ sellerId: { $in: ids } });
     await db.collection("posts").deleteMany({ authorId: { $in: ids } });

@@ -4,7 +4,8 @@ const E = { a: `t.sa.${tag}@example.com`, b: `t.sb.${tag}@example.com`, c: `t.sc
 try {
   for (const e of Object.values(E)) await account(e);
   await db.collection("user").updateOne({ email: E.a }, { $set: { makesArt: true, city: "Khulna", name: `Searchable Artist ${tag}` } });
-  await db.collection("user").updateOne({ email: E.shop }, { $set: { role: "seller", sellerStatus: "approved", businessName: "Settings Shop" } });
+  await db.collection("user").updateOne({ email: E.shop }, { $set: { role: "seller", sellerStatus: "approved" } });
+  const studio = await db.collection("user").insertOne({ kind: "studio", name: `Settings Studio ${tag}`, businessName: `Settings Studio ${tag}`, email: `studio-${tag}@studios.khayal.art`, role: "seller", sellerStatus: "approved", members: [], roles: [], createdAt: new Date(), updatedAt: new Date(), test: tag });
   const T = {}; const id = {};
   for (const [k, e] of Object.entries(E)) { T[k] = await token(e); id[k] = String((await db.collection("user").findOne({ email: e }))._id); }
 
@@ -12,7 +13,9 @@ try {
   const dir = (await call("GET", `/users/directory?q=${tag}&type=artists`)).body.data;
   check("directory finds artists by name, not explorers", dir.items.some((x) => x._id === id.a) && !dir.items.some((x) => x._id === id.b));
   check("directory hides explorers from artists tab", !(await call("GET", `/users/directory?q=t.sb&type=artists`)).body.data.items.some((p) => p._id === id.b));
-  check("studios tab lists shops", (await call("GET", "/users/directory?type=studios&q=Settings%20Shop")).body.data.items[0]?.businessName === "Settings Shop");
+  check("studios tab lists studios", (await call("GET", `/users/directory?type=studios&q=Settings%20Studio%20${tag}`)).body.data.items[0]?._id === String(studio.insertedId));
+  check("studios tab leaves out people who sell under their own name", !(await call("GET", "/users/directory?type=studios&limit=48")).body.data.items.some((p) => p._id === id.shop));
+  await db.collection("user").deleteOne({ _id: studio.insertedId });
   check("directory search by city", (await call("GET", `/users/directory?q=Khulna&type=artists&limit=48`)).body.data.items.some((p) => p._id === id.a));
 
   // follow lists + privacy

@@ -1,5 +1,6 @@
-import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
+import { API, account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
 const tag = Date.now();
+let studioId = null;
 const statement = "I draw the river boats near my home in ink on weekends, only for the joy of it.";
 const proof = { nidOrDocument: "https://example.com/nid.jpg", authorshipProof: ["https://example.com/a.jpg", "https://example.com/b.jpg"] };
 const email = `t.hobby.${tag}@example.com`;
@@ -46,16 +47,22 @@ try {
   const sp = (await call("GET", "/seller-applications?status=pending&type=shop&limit=50", A)).body.data.items.find((x) => x.applicant.email === email);
   check("approve shop -> 200", (await call("PATCH", `/seller-applications/${sp._id}/review`, A, { decision: "approve" })).status === 200);
   const owner = await db.collection("user").findOne({ email });
-  check("now a seller with a shop", owner.role === "seller" && owner.sellerStatus === "approved" && owner.businessName === "Ghat Ink" && owner.artistVerified);
+  const ghat = await db.collection("user").findOne({ kind: "studio", ownerId: owner._id });
+  studioId = ghat?._id;
+  check("approval opens a studio the artist owns", ghat?.name === "Ghat Ink" && owner.role === "user" && owner.artistVerified && !owner.businessName);
   const H3 = await token(email);
-  const studioPost = await call("POST", "/posts", H3, { postAs: "studio", kind: "thought", caption: "First note from the new shop." });
-  check("can now post as studio", studioPost.body?.data?.author?.type === "studio" && studioPost.body.data.author.name === "Ghat Ink");
+  const studioPost = await fetch(`${API}/posts`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${H3}`, "x-act-as": String(ghat._id) }, body: JSON.stringify({ postAs: "studio", kind: "thought", caption: "First note from the new studio." }) }).then((r) => r.json());
+  check("can now post as the studio", studioPost.data?.author?.type === "studio" && studioPost.data.author.name === "Ghat Ink");
   const self = (await call("GET", `/posts/feed?author=${id}&as=self&limit=20`)).body.data.items;
-  const studio = (await call("GET", `/posts/feed?author=${id}&as=studio&limit=20`)).body.data.items;
+  const studio = (await call("GET", `/posts/feed?author=${ghat._id}&as=studio&limit=20`)).body.data.items;
   check("profile shows only personal posts", self.length === 2 && self.every((i) => i.post.postedAs !== "studio"));
   check("studio page shows only studio posts", studio.length === 1 && studio[0].post.postedAs === "studio");
   check("notifications for both decisions", (await db.collection("notifications").countDocuments({ userId: owner._id, type: "application_approved" })) === 2);
 } finally {
+  if (studioId) {
+    await db.collection("posts").deleteMany({ authorId: studioId });
+    await db.collection("user").deleteOne({ _id: studioId });
+  }
   await cleanup(async (ids) => {
     await db.collection("posts").deleteMany({ authorId: { $in: ids } });
     await db.collection("notifications").deleteMany({ userId: { $in: ids } });

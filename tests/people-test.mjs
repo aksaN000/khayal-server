@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { account, call, check, cleanup, db, summary, token } from "./helpers.mjs";
 const tag = Date.now();
-const app = { businessName: "Test Studio", businessDescription: "I paint the rivers of Bangladesh in watercolour and ink on handmade paper.", nidOrDocument: "https://example.com/nid.jpg", authorshipProof: ["https://example.com/a.jpg", "https://example.com/b.jpg"] };
+const app = { sellAs: "self", businessDescription: "I paint the rivers of Bangladesh in watercolour and ink on handmade paper.", nidOrDocument: "https://example.com/nid.jpg", authorshipProof: ["https://example.com/a.jpg", "https://example.com/b.jpg"] };
 try {
   const admin = await account(`t.adm.${tag}@example.com`);
   await db.collection("user").updateOne({ email: admin }, { $set: { role: "admin" } });
@@ -31,7 +31,7 @@ try {
   const p2 = (await call("GET", "/seller-applications?status=pending&limit=50", A)).body.data.items.find((x) => x.applicant.email === `t.pend.${tag}@example.com`);
   check("approve -> seller approved", (await call("PATCH", `/seller-applications/${p2._id}/review`, A, { decision: "approve" })).status === 200);
   const approved = await db.collection("user").findOne({ email: `t.pend.${tag}@example.com` });
-  check("user is approved seller with studio name", approved.role === "seller" && approved.sellerStatus === "approved" && approved.businessName === "Test Studio");
+  check("user is an approved seller under their own name", approved.role === "seller" && approved.sellerStatus === "approved" && !approved.businessName);
 
   const P2 = await token(`t.pend.${tag}@example.com`);
   const cats = (await call("GET", "/categories")).body.data;
@@ -39,9 +39,9 @@ try {
   check("newly approved artist can list", l.status === 201);
   const lid = l.body.data._id;
   await call("PATCH", `/listings/${lid}/review`, A, { decision: "approve" });
-  await call("PATCH", "/users/me", P2, { businessName: "Renamed Studio", city: "Sylhet" });
+  await call("PATCH", "/users/me", P2, { businessName: "Sneaky Studio", city: "Sylhet" });
   const snap = await db.collection("listings").findOne({ _id: new ObjectId(lid) });
-  check("studio rename syncs to listings", snap.seller.name === "Renamed Studio" && snap.seller.city === "Sylhet");
+  check("profile changes sync to listings; a person cannot give themselves a studio name", snap.seller.name === approved.name && snap.seller.city === "Sylhet" && !snap.seller.businessName);
 
   const uid = String(approved._id);
   check("admin user search", (await call("GET", `/users?search=t.pend.${tag}`, A)).body.data.meta.total === 1);
