@@ -283,6 +283,9 @@ export type RubaiCard = { id: string; title: string; artist: string; studio: str
 
 const AMOUNT = /(?:৳|tk\.?|bdt|taka)\s?(\d[\d,]*)|(\d[\d,]{2,})\s?(?:৳|tk\b|bdt|taka)/gi;
 
+const FOLLOW_UPS_AFTER_WORKS = ["Show me more like these", "Something smaller", "What about originals only?"];
+const FOLLOW_UPS = ["Find a work for my room", "How do custom pieces work?", "What is on show now?"];
+
 export async function chat(history: ChatMessage[], contextId: string | null) {
   const categories = await rubaiModel.listCategories();
   let context: string | null = null;
@@ -364,7 +367,8 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
   return {
     reply: reply || (cards.length ? "Here are a few works that fit." : "I could not find an answer to that. Could you tell me a little more?"),
     cards,
-    next,
+    // the model sometimes leaves out its follow-ups, so a reply always offers somewhere to go next
+    next: next.length ? next : cards.length ? FOLLOW_UPS_AFTER_WORKS : FOLLOW_UPS,
   };
 }
 
