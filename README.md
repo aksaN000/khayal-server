@@ -92,6 +92,8 @@ Each lifted post carries a short reason, and a diversity pass stops one artist f
 
 **Images.** Sample artworks are public-domain or CC0 images hosted on GitHub Pages in two sizes (the [khayal-media](https://github.com/aksaN000/khayal-media) repository). Uploads go to imgbb through `/uploads/image`. *Production path:* one object store (S3 or Cloudflare R2) behind an image CDN that resizes on request, used for both.
 
+**Colours.** Each work keeps the main colours of its first photo (`palette`, read in the browser on upload) and the colour families they make (`colours`, from `utils/colour.ts`): a family counts when it covers at least 6% of the image, and works that are mostly ink, paper and greys are "ink". `GET /listings?colour=blue` filters by family, and Rubai's search takes a colour too. Library images have their palettes in `src/seed/palettes.json`; `npm run colours` fills them in on existing works without reseeding.
+
 **Rubai.** Gemini with tools for searching works (text and image embeddings in Atlas Vector Search), shows and people. Its site guide is `src/module/rubai/knowledge.ts`. **When a feature changes, update that file too**, so Rubai keeps describing the site correctly.
 
 **Sample data.** Sample records carry `seed: true`. The daily job moves their dates forward so the site always looks recent, runs order protection (expired holds, unshipped orders, auto-delivery), embeds any works that are missing embeddings, resets the demo accounts and sends opening-day reminders for shows (also sent when anyone lists the shows).
