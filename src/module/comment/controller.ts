@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import type { ObjectId } from "mongodb";
 import { z } from "zod";
 import { TARGET_TYPES } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
@@ -23,8 +24,11 @@ async function addComment(req: Request, res: Response) {
   const actor = req.user!.actingFor?.personId ?? req.user!.id;
   const author = await commentModel.findAuthor(me);
   if (!author || author.isBanned) throw new AppError(403, "Your account cannot comment right now");
+  const person = toObjectId(actor)!;
+  // a block follows the person, so writing as a studio does not get round it
+  const blocked = async (other: ObjectId) => (await blockedBetween(me, other)) || (!person.equals(me) && (await blockedBetween(person, other)));
   if (!target.ownerId.equals(me)) {
-    if (await blockedBetween(me, target.ownerId)) throw new AppError(403, "You cannot comment here");
+    if (await blocked(target.ownerId)) throw new AppError(403, "You cannot comment here");
     if (req.body.targetType === "post") {
       const owner = await commentModel.findAuthor(target.ownerId);
       const rule = owner?.commentsFrom ?? "everyone";
@@ -58,7 +62,7 @@ async function addComment(req: Request, res: Response) {
 
   const notes = [];
   if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on "${target.title}".`, target.link, actor));
-  if (parentAuthor && !parentAuthor.equals(me) && !parentAuthor.equals(target.ownerId)) {
+  if (parentAuthor && !parentAuthor.equals(me) && !parentAuthor.equals(target.ownerId) && !(await blocked(parentAuthor))) {
     notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on "${target.title}".`, target.link, actor));
   }
   await Promise.all(notes);

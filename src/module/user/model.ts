@@ -35,8 +35,9 @@ function syncSellerSnapshot(user: UserDoc) {
 }
 
 // How a person's name appears on reviews they write: their name, or "A collector in Dhaka".
-export function reviewerShown(user: Pick<UserDoc, "name" | "image" | "city" | "reviewsAs">) {
-  if (user.reviewsAs === "city") return { name: user.city ? `A collector in ${user.city}` : "A collector", image: null };
+export function reviewerShown(user: Pick<UserDoc, "name" | "image" | "city" | "reviewsAs" | "showCity">) {
+  // a hidden city stays hidden here too
+  if (user.reviewsAs === "city") return { name: user.city && user.showCity !== false ? `A collector in ${user.city}` : "A collector", image: null };
   return { name: user.name, image: user.image ?? null };
 }
 

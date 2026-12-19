@@ -69,6 +69,23 @@ try {
   check("post as the studio, signed by the person", post.status === 201 && post.body.data.author.type === "studio" && post.body.data.author.name === studioName && post.body.data.postedBy?.name, JSON.stringify(post.body.data?.author));
   check("a personal post is still personal", (await call("POST", "/posts", T.b, { kind: "thought", caption: "My own little thought for today." })).body.data?.author.type === "artist");
 
+  // people who manage the team stay within their own rights
+  const recruiter = await call("POST", `/studios/${studioId}/roles`, T.owner, { name: "Recruiter", permissions: ["team", "works"] });
+  const managerId = (await call("GET", `/studios/${studioId}/team`, T.owner)).body.data.roles.find((r) => r.name === "Manager")._id;
+  await call("PATCH", `/studios/${studioId}/members/${id.b}`, T.owner, { roleId: recruiter.body.data._id });
+  check("a team role cannot raise its own rights", (await call("PATCH", `/studios/${studioId}/roles/${recruiter.body.data._id}`, T.b, { permissions: ["team", "works", "orders", "settings"] })).status === 403);
+  check("nor move itself to a bigger role", (await call("PATCH", `/studios/${studioId}/members/${id.b}`, T.b, { roleId: managerId })).status === 403);
+  check("nor make a role with rights it lacks", (await call("POST", `/studios/${studioId}/roles`, T.b, { name: "Boss", permissions: ["settings"] })).status === 403);
+  check("nor invite someone into one", (await call("POST", `/studios/${studioId}/invites`, T.b, { userId: id.c, roleId: managerId })).status === 403);
+  check("without the orders right the sales figures are refused", (await as(studioId, "GET", "/analytics/seller", T.b)).status === 403);
+  check("and the sales badge is left out", (await as(studioId, "GET", "/analytics/badges", T.b)).body.data["/dashboard/seller/sales"] === undefined);
+  check("it can invite into a role within its rights", (await call("POST", `/studios/${studioId}/invites`, T.b, { userId: id.c, roleId: recruiter.body.data._id })).status === 201);
+  await call("DELETE", `/studios/${studioId}/members/${id.b}`, T.owner);
+  check("removing someone withdraws the invitations they sent", (await call("GET", "/studios/invites/mine", T.c)).body.data.length === 0);
+  const back = await call("POST", `/studios/${studioId}/invites`, T.owner, { userId: id.b, roleId: role.body.data._id });
+  await call("POST", `/studios/invites/${back.body.data._id}/accept`, T.b);
+  await call("DELETE", `/studios/${studioId}/roles/${recruiter.body.data._id}`, T.owner);
+
   // studio page and directory
   const page = (await call("GET", `/artists/${studioId}`)).body.data;
   check("studio page lists the people shown on it", page.kind === "studio" && page.team.some((p) => p._id === id.owner && p.owner) && page.team.some((p) => p._id === id.b && p.roleName === "Printmaker"));

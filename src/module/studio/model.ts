@@ -97,6 +97,8 @@ async function addInvite(studioId: ObjectId, userId: ObjectId, roleId: ObjectId 
 }
 
 const removeInvite = (id: ObjectId) => invites().deleteOne({ _id: id });
+// Invitations someone sent for a studio go when they leave it, so nobody gets back in through them.
+const removeInvitesSentBy = (studioId: ObjectId, invitedBy: ObjectId) => invites().deleteMany({ studioId, invitedBy });
 const removeInvitesOf = (userId: ObjectId) => invites().deleteMany({ $or: [{ userId }, { invitedBy: userId }] });
 
 function ownedBy(personId: ObjectId) {
@@ -117,7 +119,7 @@ async function audienceOf(id: ObjectId, permission: StudioPermission) {
   return studio ? membersWith(studio, permission) : [id];
 }
 
-export const studioModel = {
+export const studioModel = { removeInvitesSentBy,
   audienceOf,
   create,
   findStudio,

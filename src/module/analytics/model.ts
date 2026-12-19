@@ -167,7 +167,7 @@ async function adminOverview(range: Range) {
       db
         .collection("listings")
         .aggregate([
-          { $match: { status: { $in: ["approved", "sold"] } } },
+          { $match: { ...real, status: { $in: ["approved", "sold"] }, customFor: null } },
           { $group: { _id: "$categoryId", n: { $sum: 1 }, views: { $sum: "$views" } } },
           { $lookup: { from: "categories", localField: "_id", foreignField: "_id", as: "category" } },
           { $unwind: "$category" },
@@ -359,7 +359,7 @@ async function badges(role: string, userId: ObjectId) {
       db.collection("reports").countDocuments({ ...real, status: "open" }),
       db.collection("orders").countDocuments({ ...real, status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       db.collection("categories").countDocuments({ ...real, isActive: false, suggestedBy: { $type: "objectId" } }),
-      db.collection("orders").countDocuments({ ...OPEN_PROBLEM, ...real }),
+      db.collection("orders").countDocuments({ ...real, $or: [OPEN_PROBLEM, { status: "cancelled", paymentStatus: "paid" }] }),
       db.collection("shows").countDocuments({ ...real, status: "pending" }),
     ]);
     return {

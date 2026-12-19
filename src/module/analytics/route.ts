@@ -8,7 +8,8 @@ import { analyticsController } from "./controller.js";
 const router = Router();
 
 router.get("/admin", verifyToken, verifyAdmin, analyticsController.getAdminOverview);
-router.get("/seller", verifyToken, actAs(null), verifySeller, analyticsController.getSellerOverview);
+// sales figures belong to roles that handle orders
+router.get("/seller", verifyToken, actAs("orders"), verifySeller, analyticsController.getSellerOverview);
 router.get("/me", verifyToken, analyticsController.getMyOverview);
 router.get("/badges", verifyToken, actAs(null, { optional: true }), analyticsController.getBadges);
 

@@ -28,7 +28,11 @@ async function getBadges(req: Request, res: Response) {
   const role = req.user!.role === "seller" && req.user!.sellerStatus !== "approved" ? "user" : req.user!.role;
   const id = toObjectId(req.user!.id)!;
   const data: Record<string, number | undefined> = { ...(await analyticsModel.badges(role, id)) };
-  if (req.user!.actingFor?.permissions.includes("messages")) data["/dashboard/seller/inbox"] = await messageModel.unreadCount(id);
+  const acting = req.user!.actingFor;
+  // inside a studio, each count shows only to roles that can act on it
+  if (acting && !acting.permissions.includes("orders")) delete data["/dashboard/seller/sales"];
+  if (acting && !acting.permissions.includes("works")) delete data["/dashboard/seller/listings"];
+  if (acting?.permissions.includes("messages")) data["/dashboard/seller/inbox"] = await messageModel.unreadCount(id);
   sendResponse(res, { message: "Menu counts", data });
 }
 

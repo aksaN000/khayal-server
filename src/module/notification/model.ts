@@ -17,8 +17,13 @@ const PREF_FOR: Record<string, NotifyPref> = {
 
 const users = () => getDB().collection<UserDoc>("user");
 
-const STUDIO_PERMISSION_FOR = (type: string): StudioPermission =>
-  type.startsWith("order_") || type.startsWith("payment_") || type.startsWith("problem_") || type === "review_new"
+// A hidden work goes to the roles that look after works; a hidden post or comment to those that write them.
+const STUDIO_PERMISSION_FOR = (type: string, link: string): StudioPermission =>
+  type === "content_hidden"
+    ? link.startsWith("/listings") ? "works" : "posts"
+    : type === "custom_piece"
+      ? "messages"
+      : type.startsWith("order_") || type.startsWith("payment_") || type.startsWith("problem_") || type === "review_new"
     ? "orders"
     : type === "message_new"
       ? "messages"
@@ -26,14 +31,14 @@ const STUDIO_PERMISSION_FOR = (type: string): StudioPermission =>
         ? "posts"
         : type.startsWith("show_")
           ? "shows"
-          : type.startsWith("listing_") || type === "content_hidden" || type === "new_work"
+          : type.startsWith("listing_") || type === "new_work"
             ? "works"
             : "settings";
 
 async function forStudio(userId: ObjectId, type: string, link: string) {
   const studio = await users().findOne({ _id: userId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
   if (!studio) return null;
-  const permission = STUDIO_PERMISSION_FOR(type);
+  const permission = STUDIO_PERMISSION_FOR(type, link);
   const allowed = new Set((studio.roles ?? []).filter((r) => r.permissions.includes(permission)).map((r) => String(r._id)));
   const people = (studio.members ?? []).filter((m) => studio.ownerId?.equals(m.userId) || (m.roleId && allowed.has(String(m.roleId)))).map((m) => m.userId);
   const studioLink = link
