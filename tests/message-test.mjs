@@ -15,6 +15,9 @@ try {
   workId = (await db.collection("listings").insertOne({ title: `Message test work ${tag}`, images: [{ url: "https://example.com/w.jpg" }], sellerId: new ObjectId(id.shop), status: "approved", createdAt: new Date(), test: tag })).insertedId;
 
   check("inbox needs sign in -> 401", (await call("GET", "/messages")).status === 401);
+  check("live token needs sign in -> 401", (await call("GET", "/realtime/token")).status === 401);
+  const live = (await call("GET", "/realtime/token", T.a)).body.data;
+  check("live token only listens to your own channel", live.clientId === id.a && JSON.stringify(JSON.parse(live.capability)) === JSON.stringify({ [`user:${id.a}`]: ["subscribe"] }) && typeof live.mac === "string" && !("secret" in live));
   check("cannot message yourself", (await call("POST", `/messages/with/${id.a}`, T.a, { text: "hi me", clientId: cid() })).status === 403);
   check("empty message -> 400", (await call("POST", `/messages/with/${id.b}`, T.a, { text: "  ", clientId: cid() })).status === 400);
   const pre = (await call("GET", `/messages/with/${id.b}`, T.a)).body.data;
