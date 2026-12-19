@@ -34,6 +34,8 @@ async function ai() {
 function friendly(error: unknown): never {
   if (error instanceof AppError) throw error;
   const status = (error as { status?: number }).status;
+  // the free tier has a daily allowance as well as a per-minute one, and the error names which one ran out
+  if (status === 429 && /PerDay/.test((error as Error).message ?? "")) throw new AppError(429, "Rubai has reached today's limit for this and will be back tomorrow. Please try again then.");
   if (status === 429) throw new AppError(429, "Rubai is answering many people right now. Please try again in a minute.");
   console.error("Rubai error:", status ?? "", (error as Error).message?.slice(0, 300));
   throw new AppError(503, "Rubai could not answer just now. Please try again in a moment.");
