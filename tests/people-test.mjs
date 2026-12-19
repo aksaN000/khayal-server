@@ -14,6 +14,9 @@ try {
   const up = await call("PATCH", "/users/me", U, { phone: "01712345678", city: "Khulna", businessName: "Sneaky" });
   check("profile update, seller fields ignored for explorer", up.body?.data?.city === "Khulna" && !up.body.data.businessName);
 
+  const refused = await call("POST", "/seller-applications", U, app);
+  check("an explorer cannot apply before switching on I make art", refused.status === 403 && /I make art/.test(refused.body.message));
+  await call("PATCH", "/users/me", U, { makesArt: true });
   check("apply without proof -> 400", (await call("POST", "/seller-applications", U, { ...app, authorshipProof: [] })).status === 400);
   check("apply -> 201", (await call("POST", "/seller-applications", U, app)).status === 201);
   check("apply twice -> 409", (await call("POST", "/seller-applications", U, app)).status === 409);

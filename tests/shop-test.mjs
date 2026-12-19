@@ -12,6 +12,8 @@ try {
   await db.collection("user").updateOne({ email }, { $set: { name: `Own Name ${tag}` } });
 
   check("studio shop without a name -> 400", (await call("POST", "/seller-applications", T, { type: "shop", sellAs: "studio", businessName: "", businessDescription: statement, ...proof })).status === 400);
+  check("own-name selling needs I make art first", (await call("POST", "/seller-applications", T, { type: "shop", sellAs: "self", businessDescription: statement, ...proof })).status === 403);
+  await call("PATCH", "/users/me", T, { makesArt: true });
   const app = await call("POST", "/seller-applications", T, { type: "shop", sellAs: "self", businessDescription: statement, ...proof });
   check("own-name shop application -> 201 with no studio name", app.status === 201 && app.body.data.businessName === null);
   check("approve -> 200", (await call("PATCH", `/seller-applications/${app.body.data._id}/review`, A, { decision: "approve" })).status === 200);

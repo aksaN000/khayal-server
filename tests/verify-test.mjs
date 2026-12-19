@@ -11,12 +11,15 @@ try {
   const H = await token(await account(email));
   const id = String((await db.collection("user").findOne({ email }))._id);
 
+  check("an explorer cannot ask to be verified", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement, ...proof })).status === 403);
+  check("an explorer can still open a studio", (await call("POST", "/seller-applications", H, { type: "shop", sellAs: "studio", businessName: "", businessDescription: statement, ...proof })).status === 400);
+  await call("PATCH", "/users/me", H, { makesArt: true });
   check("verify without proof -> 400", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement })).status === 400);
   check("verify with short statement -> 400", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: "short", ...proof })).status === 400);
   check("shop without studio name -> 400", (await call("POST", "/seller-applications", H, { type: "shop", businessDescription: statement, ...proof })).status === 400);
   const sent = await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement, ...proof });
   check("verify request -> 201", sent.status === 201 && sent.body.data.type === "verify" && sent.body.data.businessName === null);
-  check("applying switches on I make art", (await db.collection("user").findOne({ email })).makesArt === true);
+  check("the artist flag stays on while waiting", (await db.collection("user").findOne({ email })).makesArt === true);
   check("can post as artist while waiting", (await call("POST", "/posts", H, { kind: "thought", caption: "Waiting to be verified, still drawing." })).body?.data?.author?.isArtist === false);
   check("second request while waiting -> 409", (await call("POST", "/seller-applications", H, { type: "verify", businessDescription: statement, ...proof })).status === 409);
   const filtered = (await call("GET", "/seller-applications?status=pending&type=verify&limit=50", A)).body.data.items;
