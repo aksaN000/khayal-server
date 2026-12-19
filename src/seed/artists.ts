@@ -77,7 +77,7 @@ const PLANS: Plan[] = [
     as: "studio",
     kind: "thought",
     hours: 70,
-    caption: "This is the light we chase whenever we print a river scene. A boat on the Shitalakshya, photographed by Harrison Forman in the middle of the last century and now in the public domain.",
+    caption: "This is the light we chase whenever we print a river scene. A boat on the Shitalakshya, photographed by Harrison Forman in the middle of the last century.",
     images: [{ photo: "boat-shitalakshya", alt: "A small sailing boat on a wide, calm river" }],
   },
   {
@@ -103,7 +103,7 @@ const PLANS: Plan[] = [
     by: "nadia",
     kind: "finished",
     hours: 8,
-    caption: "New in my shop: a print after a public-domain watercolour. I hand-finish the last washes on every sheet, so no two in the edition are quite the same.",
+    caption: "New in my shop: a print after an old watercolour. I hand-finish the last washes on every sheet, so no two in the edition are quite the same.",
     images: [{ work: "nadia:0" }],
     link: "nadia:0",
     pinned: true,
@@ -142,7 +142,7 @@ const PLANS: Plan[] = [
     by: "rokeya",
     kind: "sketch",
     hours: 14,
-    caption: "Spent the morning copying this drawing into my sketchbook. Here is the original, which is in the public domain; mine is still very wobbly.",
+    caption: "Spent the morning copying this drawing into my sketchbook. Here is the original; mine is still very wobbly.",
     images: [{ work: "drawing:0" }],
   },
   {
@@ -173,7 +173,7 @@ const PLANS: Plan[] = [
     by: "tanvir",
     kind: "visit",
     hours: 26,
-    caption: "Walked past the walls near the Central Shaheed Minar while they were being painted for Ekushe February. Faces, branches and letters, all done by hand. (Photos: Press Information Department, public domain)",
+    caption: "Walked past the walls near the Central Shaheed Minar while they were being painted for Ekushe February. Faces, branches and letters, all done by hand. (Photos: Press Information Department)",
     images: [
       { photo: "alpana-shaheed-minar-1", label: "Colour going on", alt: "A painter filling in a colourful mural on a white wall" },
       { photo: "alpana-shaheed-minar-2", label: "Faces in black and white", alt: "A black and white mural of many faces on a curved wall" },
@@ -221,7 +221,7 @@ const PLANS: Plan[] = [
     by: "shuvo",
     kind: "thought",
     hours: 36,
-    caption: "One day I want to paint outside like this, with the whole landscape as the studio. (Photo: US Bureau of Land Management, public domain)",
+    caption: "One day I want to paint outside like this, with the whole landscape as the studio. (Photo: US Bureau of Land Management)",
     images: [{ photo: "plein-air-painter", alt: "A painter at an easel outdoors among red rocks" }],
   },
   {

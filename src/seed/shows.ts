@@ -17,7 +17,7 @@ const SHOWS = [
     opensIn: -6,
     runs: 30,
     statement:
-      "Anyone who grew up in Bengal knows a river by heart, and painters everywhere keep returning to theirs. This room gathers river scenes from many countries and centuries: working boats, quiet banks, mist and weather moving in. Each work here is a numbered print after a public-domain original, credited to the artist who painted it and the museum that keeps it. Walk through slowly, the way you would along a ghat at evening.",
+      "Anyone who grew up in Bengal knows a river by heart, and painters everywhere keep returning to theirs. This room gathers river scenes from many countries and centuries: working boats, quiet banks, mist and weather moving in. Each work here is a numbered print after a museum original, credited to the artist who painted it and the museum that keeps it. Walk through slowly, the way you would along a ghat at evening.",
   },
   {
     key: "page",
@@ -30,7 +30,7 @@ const SHOWS = [
     opensIn: 5,
     runs: 40,
     statement:
-      "Before colour there was the line. This show brings together calligraphy and drawings where a single stroke carries everything: weight, speed, hesitation. Some pages are centuries old, some are studies an artist never meant to show. All are prints after public-domain originals, chosen by the team at Rong Atelier in Rajshahi.",
+      "Before colour there was the line. This show brings together calligraphy and drawings where a single stroke carries everything: weight, speed, hesitation. Some pages are centuries old, some are studies an artist never meant to show. All are prints after museum originals, chosen by the team at Rong Atelier in Rajshahi.",
   },
   {
     key: "night",

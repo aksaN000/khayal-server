@@ -76,7 +76,7 @@ function describe(work: CatalogWork, framed: boolean, editionSize: number, size:
     `${medium}${date}, by ${maker}${origin}.`,
     `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, in a numbered edition of ${editionSize}. Each print is signed and numbered in pencil.`,
     finish,
-    `The original is held by the ${work.holder}, which has released the image into the public domain.`,
+    `The original is held by the ${work.holder}.`,
   ].join(" ");
 }
 

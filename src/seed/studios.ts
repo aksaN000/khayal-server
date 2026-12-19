@@ -23,7 +23,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
     ownerBio: "I trained as a printmaker at the Faculty of Fine Art in Dhaka and started Nodi in a rented room near the river. I still check every proof myself before it is signed.",
     businessName: "Nodi Print Studio",
     city: "Dhaka",
-    bio: "A small print room near the Buriganga. We make archival prints of public-domain treasures from South Asia: miniatures, textiles, maps and river scenes.",
+    bio: "A small print room near the Buriganga. We make archival prints after museum treasures from South Asia: miniatures, textiles, maps and river scenes.",
     categories: ["miniature-painting", "textile-art", "rivers-and-boats", "maps-and-charts", "architecture-and-cities", "photography"],
   },
   {
@@ -74,7 +74,7 @@ export const SEED_STUDIOS: SeedStudio[] = [
     ownerName: "Nadia Rahman",
     businessName: null,
     city: "Dhaka",
-    bio: "I make small editions of hand-finished watercolour prints after public-domain masters, and sell them under my own name from a corner of my flat in Mohammadpur.",
+    bio: "I make small editions of hand-finished watercolour prints after the old masters, and sell them under my own name from a corner of my flat in Mohammadpur.",
     ownerBio: "Watercolourist and printer. I learned by copying the old watercolour masters, and now I print and hand-finish small editions of their work, one sheet at a time.",
     categories: ["watercolour"],
   },
