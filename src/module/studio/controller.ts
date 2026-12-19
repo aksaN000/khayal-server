@@ -11,6 +11,7 @@ import { accessOf, can } from "../../utils/studio.js";
 import { notificationModel } from "../notification/model.js";
 import { userModel } from "../user/model.js";
 import { studioModel } from "./model.js";
+import { isDemo } from "../../utils/demo.js";
 
 const MAX_ROLES = 12;
 const MAX_MEMBERS = 50;
@@ -150,6 +151,7 @@ async function invite(req: Request, res: Response) {
   if ((studio.members ?? []).some((m) => m.userId.equals(userId))) throw new AppError(409, `${full.name} is already part of ${studio.name}`);
   if ((studio.members ?? []).length >= MAX_MEMBERS) throw new AppError(400, `A studio can have up to ${MAX_MEMBERS} people`);
   if (await studioModel.inviteFor(studio._id, userId)) throw new AppError(409, `${full.name} has already been invited`);
+  if (isDemo(full)) throw new AppError(403, "Demo accounts are shared by every visitor, so they cannot join studios");
   const rule = full.invitesFrom ?? "everyone";
   if (rule === "nobody") throw new AppError(403, `${full.name} is not taking studio invitations`);
   if (rule === "following" && !(await userModel.isFollowing(userId, meOf(req))) && !(await userModel.isFollowing(userId, studio._id))) {
