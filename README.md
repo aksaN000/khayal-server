@@ -58,7 +58,7 @@ Two server-to-server calls use shared secrets, never user tokens:
 - Who can start a conversation follows the recipient's "Who can message me" setting (everyone, people they follow, no one), except that asking an artist about one of their own works is always allowed.
 - Blocks stop messages both ways.
 - The shared demo accounts can only talk to the sample artists.
-- *Production path:* the same model works behind a WebSocket gateway (or a managed service such as Ably or Pusher) that pushes new `seq` numbers. REST stays the source of truth, and polling becomes the fallback.
+- **Live pings:** `GET /realtime/token` signs a one-hour Ably token request for the signed-in person that can only subscribe to `user:<id>`. After a message, a read receipt or a notification, the API publishes a tiny `update` event (`{ kind, conversationId }`) to the people concerned (for a studio, its members whose role covers it) over Ably's REST API with `clientType=server`. REST stays the source of truth; clients fetch the change and keep polling as a fallback. Set `ABLY_API_KEY` to enable it; without it everything still works by polling.
 
 **Discover.** Posts are scored by appreciations and comments with a time decay. For signed-in people the score is then lifted by a taste profile:
 - the artists whose work they appreciate, save or buy (including works close to theirs by image embedding);
@@ -91,6 +91,7 @@ Each lifted post carries a short reason, and a diversity pass stops one artist f
 | `SSLCZ_STORE_ID`, `SSLCZ_STORE_PASSWORD`, `SSLCZ_SANDBOX` | SSLCommerz (bKash, Nagad, local cards), shown only when set |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Rubai |
 | `IMGBB_API_KEY` | image uploads |
+| `ABLY_API_KEY` | live updates (optional; polling is used without it) |
 
 ## Tests
 

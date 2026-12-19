@@ -49,7 +49,7 @@ Profiles, privacy and settings
 
 Messages
 - Private one-to-one conversations live at /messages (the speech bubble in the header; on phones it is in the account menu). Start one with "Message" on someone's profile, or "Ask the artist" / "Ask the studio" on a work, which attaches the work to the message.
-- New messages arrive within a few seconds while the page is open, the header shows how many conversations are unread, and "Seen" shows when the other person has read your last message. The bell also says when someone writes to you for the first time (this can be turned off under Notifications in Settings).
+- New messages, read receipts and notifications arrive instantly on any page, the header shows how many conversations are unread, and "Seen" shows when the other person has read your last message. The bell also says when someone writes to you for the first time (this can be turned off under Notifications in Settings).
 - "Who can message me" in Settings applies to new conversations. Asking an artist about one of their own works is always allowed, and existing conversations carry on. Blocking stops messages both ways. A hidden profile cannot start new conversations.
 - Never pay or share bank details in messages; every purchase goes through checkout so the buyer is protected.
 - The demo explorer and demo artist on the login page are shared by every visitor: they can message only the sample artists, and their password cannot be changed nor the account closed. Suggest creating a free account to try those.
