@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actAs } from "../../middleware/actAs.js";
 import { z } from "zod";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { optionalUser, verifyToken } from "../../middleware/verifyToken.js";
@@ -14,7 +15,7 @@ const createSchema = z.object({
 });
 
 router.get("/", optionalUser, commentController.listComments);
-router.post("/", verifyToken, validateRequest(createSchema), commentController.addComment);
-router.delete("/:id", verifyToken, commentController.deleteComment);
+router.post("/", verifyToken, actAs("posts"), validateRequest(createSchema), commentController.addComment);
+router.delete("/:id", verifyToken, actAs("posts"), commentController.deleteComment);
 
 export const commentRoutes = router;

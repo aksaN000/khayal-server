@@ -12,14 +12,15 @@ const users = () => getDB().collection<UserDoc>("user");
 const VISIBLE: Filter<PostDoc> = { isHidden: { $ne: true }, authorBanned: { $ne: true }, authorHidden: { $ne: true } };
 
 export function identityOf(user: UserDoc, as: "self" | "studio"): AuthorSnapshot {
-  if (as === "studio" && hasShop(user) && user.businessName) {
-    return { id: user._id, name: user.businessName, image: user.image ?? null, businessName: user.businessName, isArtist: true, type: "studio", city: visibleCity(user) };
+  if (user.kind === "studio" || (as === "studio" && hasShop(user) && user.businessName)) {
+    const name = user.businessName ?? user.name;
+    return { id: user._id, name, image: user.image ?? null, businessName: name, isArtist: true, type: "studio", city: visibleCity(user) };
   }
   return { id: user._id, name: user.name, image: user.image ?? null, businessName: null, isArtist: isVerifiedArtist(user), type: makesArt(user) ? "artist" : "member", city: visibleCity(user) };
 }
 
 export async function authorSnapshot(id: ObjectId, as: "self" | "studio" = "self"): Promise<AuthorSnapshot | null> {
-  const user = await users().findOne({ _id: id }, { projection: { name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, makesArt: 1, artistVerified: 1, city: 1, showCity: 1, hidden: 1, isBanned: 1 } });
+  const user = await users().findOne({ _id: id }, { projection: { kind: 1, name: 1, image: 1, businessName: 1, role: 1, sellerStatus: 1, makesArt: 1, artistVerified: 1, city: 1, showCity: 1, hidden: 1, isBanned: 1 } });
   if (!user || user.isBanned) return null;
   return identityOf(user, as);
 }

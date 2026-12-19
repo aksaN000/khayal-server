@@ -42,7 +42,7 @@ async function addComment(req: Request, res: Response) {
   }
 
   const ownTarget = target.ownerId.equals(me);
-  const asStudio = ownTarget && hasShop(author) && Boolean(author.businessName) && (req.body.targetType === "listing" || target.postedAs === "studio");
+  const asStudio = author.kind === "studio" || (ownTarget && hasShop(author) && Boolean(author.businessName) && (req.body.targetType === "listing" || target.postedAs === "studio"));
   const identity = identityOf(author, asStudio ? "studio" : "self");
   const data = await commentModel.insert({
     targetType: req.body.targetType,

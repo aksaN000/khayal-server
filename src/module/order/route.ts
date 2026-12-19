@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { verifySeller } from "../../middleware/verifySeller.js";
@@ -12,16 +13,16 @@ const router = Router();
 router.get("/jobs/run", orderController.runJobs);
 router.post("/checkout", verifyToken, verifyUser, validateRequest(checkoutSchema), orderController.checkout);
 router.get("/mine", verifyToken, orderController.getMine);
-router.get("/sales", verifyToken, verifySeller, orderController.getSales);
+router.get("/sales", verifyToken, actAs("orders"), verifySeller, orderController.getSales);
 router.get("/", verifyToken, verifyAdmin, orderController.getAll);
-router.get("/:id", verifyToken, orderController.getOne);
+router.get("/:id", verifyToken, actAs("orders", { optional: true }), orderController.getOne);
 router.post("/:id/abandon", verifyToken, orderController.abandon);
-router.patch("/:id/ship", verifyToken, verifySeller, validateRequest(shipSchema), orderController.ship);
+router.patch("/:id/ship", verifyToken, actAs("orders"), verifySeller, validateRequest(shipSchema), orderController.ship);
 router.patch("/:id/deliver", verifyToken, orderController.deliver);
 router.patch("/:id/cancel", verifyToken, orderController.cancel);
 router.patch("/:id/refund", verifyToken, verifyAdmin, validateRequest(refundSchema), orderController.refund);
 router.post("/:id/problem", verifyToken, validateRequest(problemSchema), orderController.problem);
-router.patch("/:id/problem/reply", verifyToken, verifySeller, validateRequest(replySchema), orderController.reply);
+router.patch("/:id/problem/reply", verifyToken, actAs("orders"), verifySeller, validateRequest(replySchema), orderController.reply);
 router.patch("/:id/problem/decide", verifyToken, verifyAdmin, validateRequest(decideSchema), orderController.decide);
 
 export const orderRoutes = router;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actAs } from "../../middleware/actAs.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
 import { verifySeller } from "../../middleware/verifySeller.js";
@@ -10,14 +11,14 @@ const router = Router();
 
 router.get("/", listingController.getListings);
 router.get("/credits", listingController.getCredits);
-router.get("/mine", verifyToken, verifySeller, listingController.getMyListings);
+router.get("/mine", verifyToken, actAs("works"), verifySeller, listingController.getMyListings);
 router.get("/admin/all", verifyToken, verifyAdmin, listingController.getAllForAdmin);
 router.get("/:id/similar", listingController.getSimilar);
-router.get("/:id", optionalUser, listingController.getListing);
+router.get("/:id", optionalUser, actAs("works", { optional: true }), listingController.getListing);
 router.post("/:id/view", optionalUser, listingController.recordView);
-router.post("/", verifyToken, verifySeller, validateRequest(createListingSchema), listingController.createListing);
-router.patch("/:id", verifyToken, verifySeller, validateRequest(updateListingSchema), listingController.updateListing);
-router.delete("/:id", verifyToken, listingController.deleteListing);
+router.post("/", verifyToken, actAs("works"), verifySeller, validateRequest(createListingSchema), listingController.createListing);
+router.patch("/:id", verifyToken, actAs("works"), verifySeller, validateRequest(updateListingSchema), listingController.updateListing);
+router.delete("/:id", verifyToken, actAs("works"), listingController.deleteListing);
 router.patch("/:id/review", verifyToken, verifyAdmin, validateRequest(reviewListingSchema), listingController.reviewListing);
 router.patch("/:id/feature", verifyToken, verifyAdmin, validateRequest(featureListingSchema), listingController.featureListing);
 

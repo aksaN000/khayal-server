@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { actAs } from "../../middleware/actAs.js";
 import { z } from "zod";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { verifyAdmin } from "../../middleware/verifyAdmin.js";
@@ -14,7 +15,7 @@ router.post("/sslcommerz/success", paymentController.sslczSuccess);
 router.post("/sslcommerz/ipn", paymentController.sslczIpn);
 router.post("/sslcommerz/fail", paymentController.sslczFail);
 router.post("/sslcommerz/cancel", paymentController.sslczFail);
-router.get("/mine", verifyToken, paymentController.getMine);
+router.get("/mine", verifyToken, actAs("orders", { optional: true }), paymentController.getMine);
 router.get("/", verifyToken, verifyAdmin, paymentController.getAll);
 
 export const paymentRoutes = router;

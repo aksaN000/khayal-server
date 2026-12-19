@@ -59,7 +59,7 @@ async function createPost(req: Request, res: Response) {
   if (author.type === "member") {
     throw new AppError(403, "Sharing is for artists and studios. If you make art, switch on \"I make art\" in your profile and you can share too.");
   }
-  if (req.body.postAs === "studio" && author.type !== "studio") throw new AppError(403, "Only verified artists can post as their studio");
+  if (req.body.postAs === "studio" && author.type !== "studio") throw new AppError(403, "Choose the studio you are posting for");
   let linkedListing: PostDoc["linkedListing"] = null;
   const linkedListingId = toObjectId(req.body.linkedListingId);
   if (linkedListingId) {
@@ -72,6 +72,7 @@ async function createPost(req: Request, res: Response) {
     authorId: me,
     author,
     postedAs: author.type === "studio" ? "studio" : "self",
+    postedBy: req.user!.actingFor ? { id: toObjectId(req.user!.actingFor.personId)!, name: req.user!.actingFor.personName } : null,
     kind: req.body.kind,
     customKind: req.body.kind === "other" ? req.body.customKind : null,
     caption: req.body.caption,
