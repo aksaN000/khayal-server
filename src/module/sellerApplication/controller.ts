@@ -6,6 +6,7 @@ import { hasShop, isVerifiedArtist } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { notificationModel } from "../notification/model.js";
+import { studioModel } from "../studio/model.js";
 import { userModel } from "../user/model.js";
 import { applicationModel } from "./model.js";
 import { listQuery } from "./validation.js";
@@ -18,7 +19,8 @@ async function apply(req: Request, res: Response) {
   const verified = isVerifiedArtist(user);
   const type: ApplicationType = req.body.type;
   if (type === "verify" && verified) throw new AppError(409, "You are already a verified artist");
-  if (type === "shop" && hasShop(user)) throw new AppError(409, "Your shop is already open");
+  const studio = type === "shop" && req.body.sellAs === "studio";
+  if (type === "shop" && !studio && hasShop(user)) throw new AppError(409, "You already offer work under your own name");
   const latest = await applicationModel.latestFor(userId);
   if (latest?.status === "pending") throw new AppError(409, "Your application is already waiting for review");
   if (!verified && (!req.body.nidOrDocument || req.body.authorshipProof.length < 2)) {
@@ -40,10 +42,10 @@ async function apply(req: Request, res: Response) {
     reviewedAt: null,
     createdAt: new Date(),
   });
-  if (type === "shop" && user.role === "seller") await applicationModel.updateUser(userId, { sellerStatus: "pending" });
+  if (type === "shop" && !studio && user.role === "seller") await applicationModel.updateUser(userId, { sellerStatus: "pending" });
   if (!user.makesArt) await applicationModel.updateUser(userId, { makesArt: true });
   const when = "We usually reply within two days.";
-  sendResponse(res, { statusCode: 201, message: type === "verify" ? `Your verification request was sent. ${when}` : `Your shop application was sent. ${when}`, data });
+  sendResponse(res, { statusCode: 201, message: type === "verify" ? `Your verification request was sent. ${when}` : studio ? `Your application to open ${req.body.businessName} was sent. ${when}` : `Your shop application was sent. ${when}`, data });
 }
 
 async function getMine(req: Request, res: Response) {
@@ -75,6 +77,8 @@ async function review(req: Request, res: Response) {
 
   const user = await applicationModel.findUser(application.userId);
   const shop = application.type !== "verify";
+  const opensStudio = shop && Boolean(application.businessName);
+  let studioId: string | null = null;
   const label = shop ? (application.businessName ?? application.applicant.name) : application.applicant.name;
   if (approve) {
     await applicationModel.updateUser(application.userId, {
@@ -82,14 +86,18 @@ async function review(req: Request, res: Response) {
       makesArt: true,
       bio: user?.bio ?? application.businessDescription,
       portfolioUrl: application.portfolioUrl ?? user?.portfolioUrl ?? null,
-      ...(shop ? { role: "seller" as const, sellerStatus: "approved" as const, businessName: application.businessName, businessDescription: application.businessDescription } : {}),
+      ...(shop && !opensStudio ? { role: "seller" as const, sellerStatus: "approved" as const, businessDescription: application.businessDescription } : {}),
     });
+    if (opensStudio) {
+      const created = await studioModel.create(application.userId, { name: application.businessName!, description: application.businessDescription, city: user?.city ?? null });
+      studioId = String(created._id);
+    }
     const updated = await applicationModel.findUser(application.userId);
     if (updated) {
-      if (shop) await userModel.syncSellerSnapshot(updated);
+      if (shop && !opensStudio) await userModel.syncSellerSnapshot(updated);
       await userModel.syncCommunity(updated);
     }
-  } else if (shop && user?.role === "seller") {
+  } else if (shop && !opensStudio && user?.role === "seller") {
     await applicationModel.updateUser(application.userId, { sellerStatus: "rejected" });
   }
   const message = approve
@@ -97,7 +105,7 @@ async function review(req: Request, res: Response) {
       ? `Welcome, ${label}. You can now offer your work${application.businessName ? ` as ${application.businessName}` : " under your own name"}.`
       : "You are now a verified artist. The tick shows on your profile and posts."
     : `Your ${shop ? "shop application" : "verification request"} needs changes: ${application.rejectionReason ?? "please see the note"}.`;
-  const link = approve ? (shop ? "/dashboard/seller" : `/people/${String(application.userId)}`) : "/dashboard/user/become-seller";
+  const link = approve ? (studioId ? `/dashboard/studio/${studioId}` : shop ? "/dashboard/seller" : `/people/${String(application.userId)}`) : "/dashboard/user/become-seller";
   await notificationModel.notify(application.userId, approve ? "application_approved" : "application_rejected", message, link);
   sendResponse(res, {
     message: approve ? (shop ? `${label} now has an open shop` : `${label} is now a verified artist`) : "The application was rejected and the applicant was told why",

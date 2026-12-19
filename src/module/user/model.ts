@@ -168,10 +168,11 @@ function cardsByIds(ids: ObjectId[]) {
 }
 
 const ARTIST_FILTER: Filter<UserDoc> = {
+  kind: { $ne: "studio" },
   $or: [{ role: "seller" }, { sellerStatus: { $in: ["pending", "approved", "rejected"] } }, { makesArt: true }, { artistVerified: true }],
 };
 const SHOP_FILTER: Filter<UserDoc> = { role: "seller", sellerStatus: "approved" };
-const STUDIO_FILTER: Filter<UserDoc> = { ...SHOP_FILTER, businessName: { $type: "string", $ne: "" } };
+const STUDIO_FILTER: Filter<UserDoc> = { ...SHOP_FILTER, kind: "studio" };
 
 function directoryFilter(query: { q?: string; type: "artists" | "studios" | "everyone"; verified?: boolean }, exclude: ObjectId[] = []): Filter<UserDoc> {
   const and: Filter<UserDoc>[] = [{ isBanned: { $ne: true }, role: { $ne: "admin" }, hidden: { $ne: true }, ...(exclude.length ? { _id: { $nin: exclude } } : {}) }];

@@ -9,6 +9,7 @@ import { sendResponse } from "../../utils/sendResponse.js";
 import { userModel } from "./model.js";
 import { blockSet, visibleCity } from "../../utils/privacy.js";
 import { messageModel } from "../message/model.js";
+import { studioModel } from "../studio/model.js";
 import { followModel } from "../follow/model.js";
 import { directoryQuery, userListQuery } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
@@ -29,6 +30,7 @@ async function updateMe(req: Request, res: Response) {
   if (!current) throw new AppError(404, "Your account was not found");
   const changes = { ...req.body };
   if (current.role !== "seller") for (const field of SHOP_ONLY) delete changes[field];
+  delete changes.businessName;
   if (changes.businessName === "") changes.businessName = null;
   if (!makesArt({ ...current, makesArt: changes.makesArt ?? current.makesArt })) for (const field of ARTIST_ONLY) delete changes[field];
   const user = await userModel.updateById(id, changes);
@@ -76,7 +78,7 @@ async function promoteToSeller(req: Request, res: Response) {
   const target = await userModel.findById(id);
   if (!target) throw new AppError(404, "User not found");
   if (target.role === "admin") throw new AppError(400, "An admin cannot become an artist account");
-  const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true, businessName: target.businessName ?? target.name });
+  const user = await userModel.updateById(id, { role: "seller", sellerStatus: "approved", artistVerified: true });
   if (user) {
     await userModel.syncSellerSnapshot(user);
     await userModel.syncCommunity(user);
@@ -117,8 +119,10 @@ async function erase(req: Request, res: Response) {
   if (!user) throw new AppError(404, "Account not found");
   if (user.role === "admin") throw new AppError(403, "Admin accounts cannot be closed here");
   if (hasShop(user)) throw new AppError(409, "Your shop is still open. Write to us from the Contact page and we will help you close it and look after your works and orders.");
+  const owned = await studioModel.ownedBy(id);
+  if (owned.length) throw new AppError(409, `You own ${owned.map((s) => s.name).join(" and ")}. Hand the studio over to someone in it, or write to us from the Contact page to close it, then you can close your account.`);
   if (await userModel.openOrderCount(id)) throw new AppError(409, "You have orders in progress. Once they are delivered or cancelled you can close your account.");
-  await Promise.all([followModel.removeAllFor(id), messageModel.removeAllFor(id)]);
+  await Promise.all([followModel.removeAllFor(id), messageModel.removeAllFor(id), studioModel.leaveAll(id), studioModel.removeInvitesOf(id)]);
   const data = await userModel.eraseData(id);
   sendResponse(res, { message: "Your data was removed", data });
 }
@@ -175,6 +179,15 @@ async function getPublicProfile(req: Request, res: Response) {
   const artist = makesArt(user);
   const shop = hasShop(user);
   const following = req.user ? await userModel.isFollowing(toObjectId(req.user.id)!, id) : false;
+  const studios = (await studioModel.studiosOf(id))
+    .filter((studio) => !studio.isBanned)
+    .map((studio) => {
+      const owner = Boolean(studio.ownerId?.equals(id));
+      const member = studio.members?.find((m) => m.userId.equals(id));
+      const role = studio.roles?.find((r) => member?.roleId?.equals(r._id));
+      return owner || role?.showOnPage || isYou ? { _id: String(studio._id), name: studio.name, image: studio.image ?? null, roleName: owner ? "Owner" : (role?.name ?? "Member"), owner } : null;
+    })
+    .filter(Boolean);
   sendResponse(res, {
     message: "Profile retrieved",
     data: {
@@ -188,6 +201,7 @@ async function getPublicProfile(req: Request, res: Response) {
       makesArt: artist,
       hasShop: shop,
       hasStudio: hasStudio(user),
+      studios,
       businessName: shop ? (user.businessName ?? null) : null,
       portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,
       followerCount: user.followerCount ?? 0,
