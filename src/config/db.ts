@@ -27,6 +27,8 @@ function ensureIndexes(database: Db) {
     c("comments").createIndex({ targetType: 1, targetId: 1, createdAt: 1 }),
     c("appreciations").createIndex({ userId: 1, targetType: 1, targetId: 1 }, { unique: true }),
     c("shows").createIndex({ opensAt: -1 }),
+    c("shows").createIndex({ curatorId: 1, createdAt: -1 }),
+    c("showReminders").createIndex({ showId: 1, userId: 1 }, { unique: true }),
     c("conversations").createIndex({ key: 1 }, { unique: true }),
     c("conversations").createIndex({ "participants.userId": 1, lastMessageAt: -1 }),
     c("messages").createIndex({ conversationId: 1, seq: 1 }, { unique: true }),

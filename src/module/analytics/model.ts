@@ -348,7 +348,7 @@ async function userOverview(userId: ObjectId) {
 async function badges(role: string, userId: ObjectId) {
   const db = getDB();
   if (role === "admin") {
-    const [works, applications, messages, reports, orders, suggested, problems] = await Promise.all([
+    const [works, applications, messages, reports, orders, suggested, problems, shows] = await Promise.all([
       db.collection("listings").countDocuments({ status: "pending" }),
       db.collection("sellerApplications").countDocuments({ status: "pending" }),
       db.collection("contactMessages").countDocuments({ status: "new" }),
@@ -356,8 +356,10 @@ async function badges(role: string, userId: ObjectId) {
       db.collection("orders").countDocuments({ status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       db.collection("categories").countDocuments({ isActive: false, suggestedBy: { $type: "objectId" } }),
       db.collection("orders").countDocuments(OPEN_PROBLEM),
+      db.collection("shows").countDocuments({ status: "pending" }),
     ]);
     return {
+      "/dashboard/admin/shows": shows,
       "/dashboard/admin/categories": suggested, "/dashboard/admin/listings": works, "/dashboard/admin/sellers": applications, "/dashboard/admin/messages": messages, "/dashboard/admin/reports": reports, "/dashboard/admin/orders": orders + problems };
   }
   if (role === "seller") {

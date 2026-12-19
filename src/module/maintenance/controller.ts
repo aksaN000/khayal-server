@@ -6,6 +6,7 @@ import { runProtection } from "../order/service.js";
 import { rubaiModel } from "../rubai/model.js";
 import { embedListing } from "../rubai/service.js";
 import { maintenanceModel } from "./model.js";
+import { sendOpeningReminders } from "../show/controller.js";
 
 async function embedMissing(limit: number) {
   let done = 0;
@@ -28,7 +29,8 @@ async function daily(req: Request, res: Response) {
   const protection = await runProtection(true);
   const embedded = await embedMissing(5);
   const demoConversations = await maintenanceModel.resetDemoConversations();
-  sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded, demoConversations } });
+  const showReminders = await sendOpeningReminders();
+  sendResponse(res, { message: "Daily maintenance finished", data: { shiftedHours, protection, embedded, demoConversations, showReminders } });
 }
 
 export const maintenanceController = { daily };

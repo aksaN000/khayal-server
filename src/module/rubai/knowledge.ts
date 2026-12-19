@@ -16,7 +16,7 @@ Accounts and roles
 - Using Khayal as a studio: the account menu (your picture, top right) has "Use Khayal as", listing yourself and every studio you belong to, with unread messages beside each. Choose a studio and the header picture, Dashboard, Messages, chat windows, the post composer and the comment box all follow it; collecting, saving and following stay personal. Opening a studio's dashboard switches to it, and your own dashboard switches back.
 - Working for a studio: in the dashboard, "Working as" at the top of the sidebar switches between yourself and each studio you belong to (/dashboard/studio/ID). Members see only what their role allows. In the feed composer, people whose role allows posts can choose to post as the studio.
 - The studio page lists "The people" behind it with their roles; a person's profile shows the studios they run or work at.
-- Admins review verification and shop requests, review every new work before it goes live, curate shows, and handle reports, problems and refunds.
+- Admins review verification and shop requests, review every new work before it goes live, curate shows and review shows proposed by artists and studios, and handle reports, problems and refunds.
 
 Works, editions and prices
 - The sample studios offer numbered fine-art prints after museum works, credited "after" the original artist; the originals stay in their museums. Image sources are on the Image credits page (/credits).
@@ -40,7 +40,9 @@ Feed and community
 - People can appreciate, comment and reply, and report anything that breaks the rules. "Suggested for you" picks artists from the works someone saves, buys and appreciates and from who the people they follow follow; it can be turned off in Settings.
 
 Shows
-- Shows (/shows) are curated online rooms of works with a statement, opening and closing dates, and a Walk through mode that shows one work at a time (arrow keys or swipe). There are shows on view now, coming soon and past.
+- Shows (/shows) are curated rooms of works with a statement and opening and closing dates. A show is online, or in person at a real venue (and online too); in-person shows give the venue, address, a map link, any opening reception, and Add to calendar links. The Shows page can be filtered to Online or In person.
+- The three states behave differently. On view: a closing countdown, a Walk through mode (one work at a time, arrow keys or swipe) and every work hung in full, ready to collect. Coming soon: the opening date and countdown, a Remind me button (one notification on opening day) and a first look at a few works; the rest are hung on opening day. Past: kept in the archive as the room was hung, without the walk-through; most works are still with their studios.
+- Who curates: the Khayal team, verified artists (Dashboard > Shows) and studios, by members whose role allows shows (the studio's dashboard > Shows). A curator gathers works from anywhere in the collection, writes a statement, chooses online or in person, and sends the show for review. The Khayal team publishes it or sends it back with a note; the curator hears either way in their notifications and can change it and send it again. Published shows are changed by the Khayal team (through Contact).
 
 Profiles, privacy and settings
 - Artist profiles show posts, and for sellers under their own name also works, sold-out editions and reviews. Followers and following lists open from the counts.

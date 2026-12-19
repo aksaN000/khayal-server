@@ -379,10 +379,25 @@ export type ShowDoc = {
   opensAt: Date;
   closesAt: Date | null;
   published: boolean;
+  // who curated it: a verified artist or a studio; null means the Khayal team
+  curatorId?: ObjectId | null;
+  status?: ShowStatus;
+  reviewNote?: string | null;
+  format?: ShowFormat;
+  venue?: ShowVenue | null;
+  receptionAt?: Date | null;
+  receptionNote?: string;
+  remindersSentAt?: Date | null;
   seed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
+
+export const SHOW_STATUSES = ["draft", "pending", "published", "rejected"] as const;
+export type ShowStatus = (typeof SHOW_STATUSES)[number];
+export type ShowFormat = "online" | "in-person";
+export type ShowVenue = { name: string; address: string; city: string; mapUrl: string | null };
+export type ShowReminderDoc = { _id: ObjectId; showId: ObjectId; userId: ObjectId; createdAt: Date };
 
 export type MessageWork = { _id: ObjectId; title: string; image: string; sellerId: ObjectId };
 

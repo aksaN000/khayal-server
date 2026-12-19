@@ -17,7 +17,7 @@ const DATE_FIELDS: Record<string, string[]> = {
   contactMessages: ["createdAt"],
   user: ["createdAt", "updatedAt"],
   reports: ["createdAt", "resolvedAt"],
-  shows: ["createdAt", "updatedAt", "opensAt", "closesAt"],
+  shows: ["createdAt", "updatedAt", "opensAt", "closesAt", "receptionAt", "remindersSentAt"],
   conversations: ["createdAt", "lastMessageAt", "lastMessage.at"],
   messages: ["createdAt"],
 };

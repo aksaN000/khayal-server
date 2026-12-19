@@ -25,10 +25,13 @@ const SHOWS = [
     title: "The Quiet Page",
     subtitle: "Calligraphy and drawing, the arts of ink",
     curator: "Rong Atelier",
+    curatorKey: "rong",
     categories: ["calligraphy", "drawing-and-sketch"],
     count: 10,
     opensIn: 5,
     runs: 40,
+    venue: { name: "Rong Atelier print room", address: "Near Shaheb Bazar", city: "Rajshahi", mapUrl: "https://www.openstreetmap.org/search?query=Shaheb%20Bazar%2C%20Rajshahi" },
+    reception: { inDays: 5, hour: 17, note: "Tea, and the printers at work on the press" },
     statement:
       "Before colour there was the line. This show brings together calligraphy and drawings where a single stroke carries everything: weight, speed, hesitation. Some pages are centuries old, some are studies an artist never meant to show. All are prints after museum originals, chosen by the team at Rong Atelier in Rajshahi.",
   },
@@ -46,6 +49,12 @@ const SHOWS = [
       "Night asks painters to work with almost nothing: a moon, a lamp, a reflection. This past show collected works where darkness does most of the talking. The prints remain available from their studios.",
   },
 ];
+
+// A Dhaka-time hour on the day the show opens (Bangladesh is UTC+6).
+function receptionTime(now: number, inDays: number, hour: number) {
+  const day = new Date(now + inDays * DAY);
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour - 6));
+}
 
 export async function seedShows(db: Db, now: number) {
   const shows = db.collection<ShowDoc>("shows");
@@ -72,6 +81,14 @@ export async function seedShows(db: Db, now: number) {
       opensAt,
       closesAt: new Date(opensAt.getTime() + plan.runs * DAY),
       published: true,
+      status: "published",
+      reviewNote: null,
+      curatorId: "curatorKey" in plan && plan.curatorKey ? ((await db.collection("user").findOne({ email: `${plan.curatorKey}.studio@sample.khayal.art` }, { projection: { _id: 1 } }))?._id ?? null) : null,
+      format: "venue" in plan && plan.venue ? "in-person" : "online",
+      venue: "venue" in plan && plan.venue ? plan.venue : null,
+      receptionAt: "reception" in plan && plan.reception ? receptionTime(now, plan.reception.inDays, plan.reception.hour) : null,
+      receptionNote: "reception" in plan && plan.reception ? plan.reception.note : "",
+      remindersSentAt: plan.opensIn <= 0 ? opensAt : null,
       seed: true,
       createdAt: new Date(opensAt.getTime() - 10 * DAY),
       updatedAt: new Date(opensAt.getTime() - 10 * DAY),

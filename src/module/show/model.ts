@@ -1,6 +1,6 @@
 import type { Filter, ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import type { ListingDoc, ShowDoc } from "../../types/index.js";
+import type { ListingDoc, ShowDoc, ShowReminderDoc, ShowStatus, UserDoc } from "../../types/index.js";
 
 export type ShowState = "upcoming" | "on-view" | "past";
 
@@ -10,7 +10,12 @@ export function stateOf(show: Pick<ShowDoc, "opensAt" | "closesAt">, now = new D
   return "on-view";
 }
 
+// Shows made before curation existed carry only the published flag.
+export const statusOf = (show: Pick<ShowDoc, "status" | "published">): ShowStatus => show.status ?? (show.published ? "published" : "draft");
+
 const shows = () => getDB().collection<ShowDoc>("shows");
+const reminders = () => getDB().collection<ShowReminderDoc>("showReminders");
+const users = () => getDB().collection<UserDoc>("user");
 const listings = () => getDB().collection<ListingDoc>("listings");
 
 const WORK_FIELDS = {
@@ -68,4 +73,42 @@ function countLive(ids: ObjectId[]) {
   return listings().countDocuments({ _id: { $in: ids }, status: { $in: ["approved", "sold"] } });
 }
 
-export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive };
+function byCurator(curatorId: ObjectId) {
+  return shows().find({ curatorId }).sort({ createdAt: -1 }).toArray();
+}
+
+function curatorOf(id: ObjectId) {
+  return users().findOne({ _id: id }, { projection: { name: 1, image: 1, kind: 1, role: 1, artistVerified: 1, isBanned: 1 } });
+}
+
+async function toggleReminder(showId: ObjectId, userId: ObjectId) {
+  const removed = await reminders().deleteOne({ showId, userId });
+  if (removed.deletedCount) return false;
+  await reminders().updateOne({ showId, userId }, { $setOnInsert: { showId, userId, createdAt: new Date() } }, { upsert: true });
+  return true;
+}
+
+async function reminded(showId: ObjectId, userId: ObjectId) {
+  return Boolean(await reminders().countDocuments({ showId, userId }, { limit: 1 }));
+}
+
+function reminderCount(showId: ObjectId) {
+  return reminders().countDocuments({ showId });
+}
+
+// Takes one opened show whose reminders have not gone out yet, so two requests never send them twice.
+async function claimOpened(now: Date) {
+  return shows().findOneAndUpdate(
+    { published: true, opensAt: { $lte: now }, $or: [{ remindersSentAt: null }, { remindersSentAt: { $exists: false } }] },
+    { $set: { remindersSentAt: now } },
+    { returnDocument: "after" },
+  );
+}
+
+async function takeReminders(showId: ObjectId) {
+  const rows = await reminders().find({ showId }, { projection: { userId: 1 } }).toArray();
+  await reminders().deleteMany({ showId });
+  return rows.map((row) => row.userId);
+}
+
+export const showModel = { list, findBySlug, findById, create, update, remove, worksFor, countLive, byCurator, curatorOf, toggleReminder, reminded, reminderCount, claimOpened, takeReminders };
