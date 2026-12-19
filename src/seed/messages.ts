@@ -122,6 +122,8 @@ export async function seedMessages(db: Db, now: number) {
     const last = docs.at(-1)!;
     const lastSeq = docs.length;
     const readUpTo = (who: 0 | 1) => (thread.readBy[who] ? lastSeq : Math.max(...docs.filter((doc) => doc.senderId.equals(ids[who])).map((doc) => doc.seq), 0));
+    // visitors may have added to a demo conversation since the last seed; it starts clean
+    await messages.deleteMany({ conversationId });
     await messages.insertMany(docs);
     const participants = [
       { userId: ids[0], lastReadSeq: readUpTo(0) },
