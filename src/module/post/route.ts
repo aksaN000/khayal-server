@@ -9,6 +9,7 @@ const router = Router();
 
 router.get("/kinds", postController.getKinds);
 router.get("/feed", optionalUser, postController.getFeed);
+router.get("/about/:listingId", optionalUser, postController.getAboutWork);
 router.post("/", verifyToken, actAs("posts"), validateRequest(createPostSchema), postController.createPost);
 router.get("/:id", optionalUser, postController.getPost);
 router.patch("/:id", verifyToken, actAs("posts"), validateRequest(updatePostSchema), postController.updatePost);

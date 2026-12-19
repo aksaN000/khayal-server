@@ -106,6 +106,15 @@ function byAuthor(authorId: ObjectId, skip: number, limit: number, f: PostFilter
   return Promise.all([posts().find(filter).sort({ pinned: -1, createdAt: -1 }).skip(skip).limit(limit).toArray(), posts().countDocuments(filter)]);
 }
 
+// Posts about one work, oldest first, so they read as the story of how it was made.
+function aboutWork(listingId: ObjectId, blocked: ObjectId[], limit = 12) {
+  return posts()
+    .find({ ...VISIBLE, linkedListingId: listingId, authorId: { $nin: blocked } })
+    .sort({ createdAt: 1 })
+    .limit(limit)
+    .toArray();
+}
+
 function addView(id: ObjectId) {
   return posts().updateOne({ _id: id }, { $inc: { views: 1 } });
 }
@@ -153,4 +162,4 @@ function customKinds(q: string | undefined, limit: number) {
     .toArray();
 }
 
-export const postModel = { customKinds, addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };
+export const postModel = { aboutWork, customKinds, addView, pin, insert, findById, findOwnListing, update, remove, postsBefore, worksBefore, popular, byAuthor, appreciatedBy, topComments, refreshAuthor };

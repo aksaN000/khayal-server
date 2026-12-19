@@ -189,9 +189,17 @@ async function getFeed(req: Request, res: Response) {
   });
 }
 
+async function getAboutWork(req: Request, res: Response) {
+  const listingId = toObjectId(req.params.listingId);
+  if (!listingId) throw new AppError(400, "Invalid work");
+  const viewer = toObjectId(req.user?.id);
+  const rows = await postModel.aboutWork(listingId, await blockSet(viewer));
+  sendResponse(res, { message: "Posts about this work", data: await decorate(rows, viewer) });
+}
+
 async function getKinds(req: Request, res: Response) {
   const { q } = kindsQuery.parse(req.query);
   sendResponse(res, { message: q ? "Matching kinds" : "Popular kinds", data: await postModel.customKinds(q, 8) });
 }
 
-export const postController = { getKinds, createPost, updatePost, pinPost, deletePost, getPost, getFeed };
+export const postController = { getAboutWork, getKinds, createPost, updatePost, pinPost, deletePost, getPost, getFeed };

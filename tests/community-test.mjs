@@ -107,6 +107,13 @@ try {
   check("banned user's comments hidden", !(await call("GET", `/comments?targetType=listing&targetId=${workId}`)).body.data.some((c) => c.text === "Is it framed?"));
 
   check("unfollow -> 200 and count 0", (await call("DELETE", `/follows/${ids.artist}`, T.fan)).status === 200 && (await db.collection("user").findOne({ email: E.artist })).followerCount === 0);
+  // a work's own story, from the posts linked to it
+  const linked = await db.collection("posts").aggregate([{ $match: { linkedListingId: { $ne: null }, seed: true } }, { $group: { _id: "$linkedListingId", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 1 }]).toArray();
+  if (linked.length) {
+    const story = (await call("GET", `/posts/about/${linked[0]._id}`)).body.data;
+    check("a work's linked posts read oldest first", story.length === linked[0].n && story.every((post, i) => i === 0 || new Date(post.createdAt) >= new Date(story[i - 1].createdAt)));
+  }
+  check("a bad work id -> 400", (await call("GET", "/posts/about/nope")).status === 400);
 } finally {
   await cleanup(async (uids) => {
     const postIds = (await db.collection("posts").find({ authorId: { $in: uids } }).toArray()).map((p) => p._id);
