@@ -18,7 +18,7 @@ async function toggle(req: Request, res: Response) {
   const me = toObjectId(req.user!.id)!;
   const result = await appreciationModel.toggle(me, req.body.targetType, targetId);
   if (result.appreciated && !target.ownerId.equals(me)) {
-    await notificationModel.notify(target.ownerId, "appreciation", `${req.user!.name} appreciated "${target.title}".`, target.link);
+    await notificationModel.notify(target.ownerId, "appreciation", `${req.user!.name} appreciated "${target.title}".`, target.link, req.user!.id);
   }
   sendResponse(res, { message: result.appreciated ? "Appreciated" : "Appreciation removed", data: result });
 }

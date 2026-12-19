@@ -9,6 +9,7 @@ import { orderModel } from "../order/model.js";
 import { reviewModel } from "./model.js";
 import { reviewListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
+import { accessOf } from "../../utils/studio.js";
 
 const meta = (page: number, limit: number, total: number) => ({ page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) });
 
@@ -18,6 +19,8 @@ async function createReview(req: Request, res: Response) {
   if (!order || !order.buyerId.equals(req.user!.id)) throw new AppError(404, "This order could not be found");
   if (order.status !== "delivered") throw new AppError(409, "You can review the studio once the work is delivered");
   if (order.reviewed) throw new AppError(409, "You already reviewed this order");
+  const seller = await orderModel.findUser(order.sellerId);
+  if (seller?.kind === "studio" && accessOf(seller, order.buyerId)) throw new AppError(409, "You are part of this studio now, so you cannot review it");
 
   const reviewer = await orderModel.findUser(order.buyerId);
   const now = new Date();

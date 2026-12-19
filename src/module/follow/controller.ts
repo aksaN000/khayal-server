@@ -26,7 +26,7 @@ async function follow(req: Request, res: Response) {
   if (self?.hidden) throw new AppError(403, "Your profile is hidden. Make it visible in Settings to follow people.");
   if (await blockedBetween(me, id)) throw new AppError(403, "You cannot follow this person");
   const created = await followModel.follow(me, id);
-  if (created) await notificationModel.notify(id, "follow_new", `${req.user!.name} started following you.`, `/people/${req.user!.id}`);
+  if (created) await notificationModel.notify(id, "follow_new", `${req.user!.name} started following you.`, `/people/${req.user!.id}`, req.user!.id);
   sendResponse(res, { message: "Following", data: { following: true } });
 }
 

@@ -20,6 +20,7 @@ async function addComment(req: Request, res: Response) {
   const target = await targetInfo(req.body.targetType, targetId);
   if (!target) throw new AppError(404, "This could not be found");
   const me = toObjectId(req.user!.id)!;
+  const actor = req.user!.actingFor?.personId ?? req.user!.id;
   const author = await commentModel.findAuthor(me);
   if (!author || author.isBanned) throw new AppError(403, "Your account cannot comment right now");
   if (!target.ownerId.equals(me)) {
@@ -56,9 +57,9 @@ async function addComment(req: Request, res: Response) {
   });
 
   const notes = [];
-  if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on "${target.title}".`, target.link));
+  if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on "${target.title}".`, target.link, actor));
   if (parentAuthor && !parentAuthor.equals(me) && !parentAuthor.equals(target.ownerId)) {
-    notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on "${target.title}".`, target.link));
+    notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on "${target.title}".`, target.link, actor));
   }
   await Promise.all(notes);
   sendResponse(res, { statusCode: 201, message: "Comment added", data });
