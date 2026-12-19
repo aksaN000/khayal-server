@@ -20,12 +20,16 @@ import { pageQuery } from "./validation.js";
 
 const PAGE = 40;
 
-async function findWork(id: string | undefined): Promise<MessageWork | null> {
+// A public work, or a custom piece when the conversation is between its artist and the person it was made for.
+async function findWork(id: string | undefined, between: ObjectId[]): Promise<MessageWork | null> {
   const workId = toObjectId(id);
   if (!workId) return null;
   const work = await getDB()
     .collection<ListingDoc>("listings")
-    .findOne({ _id: workId, status: { $in: ["approved", "sold"] } }, { projection: { title: 1, images: 1, sellerId: 1 } });
+    .findOne(
+      { _id: workId, $or: [{ status: { $in: ["approved", "sold"] }, customFor: null }, { status: { $in: ["reserved", "sold"] }, customFor: { $in: between }, sellerId: { $in: between } }] },
+      { projection: { title: 1, images: 1, sellerId: 1 } },
+    );
   if (!work) throw new AppError(404, "This work could not be found");
   return { _id: work._id, title: work.title, image: work.images[0]?.thumb ?? work.images[0]?.url ?? "", sellerId: work.sellerId };
 }
@@ -158,7 +162,7 @@ async function withPerson(req: Request, res: Response) {
   const { me } = actor;
   const otherId = toObjectId(req.params.userId);
   if (!otherId) throw new AppError(400, "Invalid person");
-  const [other, conversation, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.query.work as string | undefined)]);
+  const [other, conversation, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.query.work as string | undefined, [me._id, otherId])]);
   const why = await reason(actor, other, conversation, work);
   if (!other || why === "This person could not be found") throw new AppError(404, "This person could not be found");
   sendResponse(res, {
@@ -180,7 +184,7 @@ async function start(req: Request, res: Response) {
   const otherId = toObjectId(req.params.userId);
   if (!otherId) throw new AppError(400, "Invalid person");
   rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
-  const [other, existing, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.body.workId)]);
+  const [other, existing, work] = await Promise.all([userModel.findById(otherId), messageModel.findBetween(me._id, otherId), findWork(req.body.workId, [me._id, otherId])]);
   const why = await reason(actor, other, existing && existing.lastSeq > 0 ? existing : null, work, Boolean(req.body.commission));
   if (why) throw new AppError(why === "This person could not be found" ? 404 : 403, why);
   if (!existing) rateLimit(`message-new:${me._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
@@ -229,7 +233,8 @@ async function reply(req: Request, res: Response) {
   const { me } = actor;
   const conversation = await memberConversation(req, me._id);
   rateLimit(`message:${me._id}`, 30, 60 * 1000, "You are sending messages quickly. Please wait a moment.");
-  const [other, work] = await Promise.all([userModel.findById(otherOf(conversation, me._id).userId), findWork(req.body.workId)]);
+  const otherId = otherOf(conversation, me._id).userId;
+  const [other, work] = await Promise.all([userModel.findById(otherId), findWork(req.body.workId, [me._id, otherId])]);
   const why = await reason(actor, other, conversation, work);
   if (why) throw new AppError(403, why);
   const quoted = req.body.replyTo ? await messageModel.findBySeq(conversation._id, req.body.replyTo) : null;

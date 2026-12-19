@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { accessOf } from "../../utils/studio.js";
-import { SAMPLE_ONLY_MESSAGE, sampleOnly } from "../../utils/demo.js";
+import { isDemo, SAMPLE_ONLY_MESSAGE, sampleOnly } from "../../utils/demo.js";
 import type { AuthUser, OrderDoc, OrderEvent, PaymentMethod, ShippingAddress, UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { notificationModel } from "../notification/model.js";
@@ -34,7 +34,8 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   if (listing.status === "reserved" && !listing.customFor) throw new AppError(404, "This work could not be found");
   const studio = await getDB().collection<UserDoc>("user").findOne({ _id: listing.sellerId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
   if (studio && accessOf(studio, buyerId)) throw new AppError(400, "This work belongs to a studio you are part of");
-  if (await sampleOnly(listing.sellerId)) throw new AppError(403, SAMPLE_ONLY_MESSAGE);
+  // demo-run shops take no orders from real people, whose details every visitor could read; demo accounts may try it with each other
+  if (!isDemo(user) && (await sampleOnly(listing.sellerId))) throw new AppError(403, SAMPLE_ONLY_MESSAGE);
 
   const existing = await orderModel.findOpenCheckout(buyerId, listingId, now);
   if (existing && existing.method === input.method && existing.checkoutUrl) {

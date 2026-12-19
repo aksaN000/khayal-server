@@ -131,6 +131,16 @@ export async function resetDemoAccounts(now = new Date()) {
   for (const row of current) if (!liked.has(`${row.userId}:${row.targetId}`)) await appreciationModel.toggle(row.userId, row.targetType, row.targetId);
   for (const { doc } of of("appreciation")) if (!appreciatedNow.has(`${doc.userId}:${doc.targetId}`)) await appreciationModel.toggle(doc.userId, doc.targetType, doc.targetId);
 
+  // orders visitors placed between demo accounts, with their payments and reviews; restoring the works above put their stock back
+  const demoOrders = await db.collection("orders").distinct("_id", { buyerId: { $in: ids }, sellerId: { $in: ids }, seed: { $ne: true } });
+  if (demoOrders.length) {
+    await Promise.all([
+      db.collection("orders").deleteMany({ _id: { $in: demoOrders } }),
+      db.collection("payments").deleteMany({ orderId: { $in: demoOrders } }),
+      db.collection("reviews").deleteMany({ orderId: { $in: demoOrders } }),
+    ]);
+  }
+
   const shows = await db.collection("shows").deleteMany({ curatorId: { $in: ids }, seed: { $ne: true } });
-  return { accounts: of("user").length, works: of("listing").length, removedWorks: newWorks.length, removedPosts: newPosts.length, removedShows: shows.deletedCount };
+  return { accounts: of("user").length, works: of("listing").length, removedWorks: newWorks.length, removedPosts: newPosts.length, removedShows: shows.deletedCount, removedOrders: demoOrders.length };
 }

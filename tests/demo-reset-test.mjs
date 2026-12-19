@@ -53,12 +53,31 @@ try {
   check("follows are back, with the right counts", Boolean(await db.collection("follows").findOne({ followerId: tahmina._id, followingId: target._id })) === followedBefore && ((await db.collection("user").findOne({ _id: target._id })).followerCount ?? 0) === targetFollowers);
   check("shows a visitor proposed are gone", !(await db.collection("shows").findOne({ _id: show })));
 
+  // demo accounts may buy from each other; real people may not
+  const nusratToken = await token("demo.user@khayal.art", "Viewer123");
+  const nadia = await db.collection("user").findOne({ email: "demo.nadia@khayal.art" });
+  const piece = await db.collection("listings").findOne({ sellerId: nadia._id, status: "reserved", seed: true });
+  const address = { name: "Nusrat Jahan", phone: "01712345678", address: "House 12, Road 5, Dhanmondi", city: "Dhaka" };
+  const asked = await call("GET", `/messages/with/${nadia._id}?work=${piece._id}`, nusratToken);
+  check("the person a piece was made for can ask about it in chat", asked.status === 200 && asked.body.data.work?.title === piece.title, JSON.stringify(asked.body).slice(0, 160));
+  check("she sees a Collect button", (await call("GET", `/listings/${piece._id}`, nusratToken)).body.data.sampleOnly === false);
+  const pay = await call("POST", "/orders/checkout", nusratToken, { listingId: String(piece._id), method: "stripe", shippingAddress: address });
+  check("the demo explorer can collect from a demo-run shop in test mode", pay.status === 201 && pay.body.data.url?.startsWith("https://checkout.stripe.com"), JSON.stringify(pay.body).slice(0, 200));
+  const rongWork = await db.collection("listings").findOne({ sellerId: rong._id, status: "approved" });
+  const outsider = await import("./helpers.mjs").then(async (h) => h.token(await h.account(`t.demoreal.${Date.now()}@example.com`)));
+  check("a real account still cannot", (await call("POST", "/orders/checkout", outsider, { listingId: String(rongWork._id), method: "stripe", shippingAddress: address })).status === 403);
+
+  const cleared = await nightly();
+  check("the nightly reset clears orders between demo accounts", cleared.data?.demoAccounts?.removedOrders >= 1 && !(await db.collection("orders").findOne({ _id: new ObjectId(pay.body.data.orderId) })), JSON.stringify(cleared.data?.demoAccounts));
+
   const again = await nightly();
   check("a quiet night changes nothing more", again.data?.demoAccounts?.removedWorks === 0 && again.data?.demoAccounts?.removedPosts === 0);
   check("real accounts cannot invite a demo account into a studio", (await call("POST", `/studios/${rong._id}/invites`, T, { userId: String((await db.collection("user").findOne({ email: "demo.user@khayal.art" }))._id) })).status === 403);
 } catch (error) {
   check("no crash", false, error.stack);
 } finally {
+  const { cleanup } = await import("./helpers.mjs");
+  await cleanup();
   summary();
   await mongo.close();
 }

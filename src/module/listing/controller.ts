@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { sampleOnly } from "../../utils/demo.js";
+import { isDemo, sampleOnly } from "../../utils/demo.js";
 import type { Filter, ObjectId, Sort } from "mongodb";
 import type { ListingDoc, UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
@@ -140,7 +140,7 @@ async function getListing(req: Request, res: Response) {
 
   sendResponse(res, {
     message: "Listing retrieved",
-    data: { ...listing, sampleOnly: await sampleOnly(listing.sellerId), madeFor: madeFor ? { _id: String(madeFor._id), name: madeFor.name, you: madeForYou } : null },
+    data: { ...listing, sampleOnly: !(req.user && isDemo(req.user)) && (await sampleOnly(listing.sellerId)), madeFor: madeFor ? { _id: String(madeFor._id), name: madeFor.name, you: madeForYou } : null },
   });
 }
 
