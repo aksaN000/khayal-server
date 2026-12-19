@@ -247,7 +247,7 @@ async function offerPiece(req: Request, res: Response) {
   const why = await reason(actor, other, conversation, null);
   if (why || !other) throw new AppError(403, why ?? "This person could not be found");
   const sells = me.kind === "studio" ? Boolean(req.user!.actingFor?.permissions.includes("works")) : me.role === "seller" && me.sellerStatus === "approved";
-  if (!sells) throw new AppError(403, me.kind === "studio" ? "Your role does not cover the studio's works" : "Open a shop first, so the piece can be paid for on Khayal");
+  if (!sells) throw new AppError(403, me.kind === "studio" ? "Your role does not cover the studio's works" : "You need to be approved to sell on Khayal first, under your own name or a studio, so the piece can be paid for");
   if (other.kind === "studio") throw new AppError(400, "Custom pieces are made for a person");
   rateLimit(`offer:${actor.person._id}`, 10, 60 * 60 * 1000, "You have offered many pieces. Please try again later.");
   const { clientId, ...piece } = req.body;

@@ -34,8 +34,8 @@ async function updateMe(req: Request, res: Response) {
   delete changes.businessName;
   if (changes.businessName === "") changes.businessName = null;
   if (!makesArt({ ...current, makesArt: changes.makesArt ?? current.makesArt })) for (const field of ARTIST_ONLY) delete changes[field];
-  // a custom piece is paid through the artist's shop, so only shop owners can take requests
-  if (changes.commissions?.open && !hasShop(current)) throw new AppError(400, "Open a shop first: custom pieces are paid through your shop");
+  // a custom piece is paid like any sale, so only artists approved to sell (under their own name or a studio) can take requests
+  if (changes.commissions?.open && !hasShop(current)) throw new AppError(400, "Start selling on Khayal first (under your own name is fine): custom pieces are paid like any other sale");
   const user = await userModel.updateById(id, changes);
   if (!user) throw new AppError(404, "Your account was not found");
   if (user.role === "seller") await userModel.syncSellerSnapshot(user);
