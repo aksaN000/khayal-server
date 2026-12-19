@@ -67,8 +67,34 @@ try {
   const outsider = await import("./helpers.mjs").then(async (h) => h.token(await h.account(`t.demoreal.${Date.now()}@example.com`)));
   check("a real account still cannot", (await call("POST", "/orders/checkout", outsider, { listingId: String(rongWork._id), method: "stripe", shippingAddress: address })).status === 403);
 
+  // demo accounts only collect from the sample shops
+  const outsiderUser = await db.collection("user").findOne({ email: { $regex: /^t\.demoreal\./ } }, { sort: { _id: -1 } });
+  await db.collection("user").updateOne({ _id: outsiderUser._id }, { $set: { role: "seller", sellerStatus: "approved" } });
+  const realWork = (await db.collection("listings").insertOne({ ...rongWork, _id: new ObjectId(), sellerId: outsiderUser._id, seller: { ...rongWork.seller, id: outsiderUser._id, name: "A real artist" }, seed: false, holds: [] })).insertedId;
+  const refused = await call("POST", "/orders/checkout", nusratToken, { listingId: String(realWork), method: "stripe", shippingAddress: address });
+  check("a demo account cannot order from a real artist", refused.status === 403 && /sample shops/.test(refused.body.message), JSON.stringify(refused.body));
+  await db.collection("listings").deleteOne({ _id: realWork });
+
+  // a real sale at a demo-staffed studio stands through the night
+  const nodi = await db.collection("user").findOne({ email: "nodi.studio@sample.khayal.art" });
+  const nodiWork = await db.collection("listings").findOne({ sellerId: nodi._id, status: "approved" });
+  const realOrder = (await db.collection("orders").insertOne({ listingId: nodiWork._id, sellerId: nodi._id, buyerId: outsiderUser._id, status: "confirmed", paymentStatus: "paid", createdAt: new Date(), updatedAt: new Date() })).insertedId;
+  await db.collection("listings").updateOne({ _id: nodiWork._id }, { $set: { status: "sold", stock: 0 } });
+
+  // a sample order a visitor moved along goes back
+  const sampleOrder = await db.collection("orders").findOne({ seed: true, buyerId: tahmina._id, status: "confirmed" });
+  const cancelled = await call("PATCH", `/orders/${sampleOrder._id}/cancel`, T);
+  check("a visitor cancels a sample order", cancelled.status === 200 && (await db.collection("orders").findOne({ _id: sampleOrder._id })).status !== "confirmed", JSON.stringify(cancelled.body).slice(0, 200));
+
   const cleared = await nightly();
   check("the nightly reset clears orders between demo accounts", cleared.data?.demoAccounts?.removedOrders >= 1 && !(await db.collection("orders").findOne({ _id: new ObjectId(pay.body.data.orderId) })), JSON.stringify(cleared.data?.demoAccounts));
+
+  const sold = await db.collection("listings").findOne({ _id: nodiWork._id });
+  check("a real person's purchase is not undone by the reset", sold.status === "sold" && sold.stock === 0, JSON.stringify({ status: sold.status, stock: sold.stock }));
+  await db.collection("orders").deleteOne({ _id: realOrder });
+  await db.collection("listings").updateOne({ _id: nodiWork._id }, { $set: { status: nodiWork.status, stock: nodiWork.stock } });
+  const restored = await db.collection("orders").findOne({ _id: sampleOrder._id });
+  check("the sample order is back as it was", restored.status === "confirmed" && restored.paymentStatus === "paid" && Math.abs(restored.paidAt - sampleOrder.paidAt) < 5 * 60 * 1000, JSON.stringify({ status: restored.status, restoredOrders: cleared.data?.demoAccounts?.restoredOrders }));
 
   const again = await nightly();
   check("a quiet night changes nothing more", again.data?.demoAccounts?.removedWorks === 0 && again.data?.demoAccounts?.removedPosts === 0);

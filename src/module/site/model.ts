@@ -25,5 +25,5 @@ export const isLive = async () => (await siteMode()) === "live";
 
 // In Live mode admin lists and numbers count only real records; sample ones stay in the database for Demo.
 export async function realOnly(): Promise<Record<string, unknown>> {
-  return (await isLive()) ? { seed: { $ne: true }, sampleHidden: { $ne: true } } : {};
+  return (await isLive()) ? { seed: { $ne: true }, sampleHidden: { $ne: true }, sampleRecord: { $ne: true } } : {};
 }

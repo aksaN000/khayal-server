@@ -11,6 +11,31 @@ const users = () => getDB().collection<UserDoc>("user");
 // Every sample account: the sample artists, studios and collectors, and the three shared demo accounts.
 const sampleAccounts: Filter<UserDoc> = { $or: [{ email: SAMPLE_EMAIL }, { email: { $in: [...DEMO_EMAILS] } }, { seed: true }], role: { $ne: "admin" as const } };
 
+// Records sample accounts made after the sample data was seeded, such as a visitor's demo order or
+// application. They are not marked seed, so Live marks them to keep them out of the admin numbers.
+async function markSampleRecords(mark: boolean) {
+  const db = getDB();
+  const update = mark ? { $set: { sampleRecord: true } } : { $unset: { sampleRecord: 1 } };
+  if (!mark) {
+    await Promise.all(["listings", "orders", "payments", "sellerApplications", "reports", "contactMessages", "reviews", "shows"].map((name) => db.collection(name).updateMany({ sampleRecord: true }, update)));
+    return;
+  }
+  const accounts = await users().find(sampleAccounts, { projection: { _id: 1, email: 1 } }).toArray();
+  const ids = accounts.map((a) => a._id);
+  const emails = accounts.map((a) => a.email);
+  const fresh = { seed: { $ne: true } };
+  await Promise.all([
+    db.collection("listings").updateMany({ ...fresh, sellerId: { $in: ids } }, update),
+    db.collection("orders").updateMany({ ...fresh, $or: [{ buyerId: { $in: ids } }, { sellerId: { $in: ids } }] }, update),
+    db.collection("payments").updateMany({ ...fresh, $or: [{ buyerId: { $in: ids } }, { sellerId: { $in: ids } }] }, update),
+    db.collection("sellerApplications").updateMany({ ...fresh, userId: { $in: ids } }, update),
+    db.collection("reports").updateMany({ ...fresh, reporterId: { $in: ids } }, update),
+    db.collection("contactMessages").updateMany({ ...fresh, email: { $in: emails } }, update),
+    db.collection("reviews").updateMany({ ...fresh, reviewerId: { $in: ids } }, update),
+    db.collection("shows").updateMany({ ...fresh, curatorId: { $in: ids } }, update),
+  ]);
+}
+
 // Live hides all sample content with the site's own suspension rules, marking what it hid so Demo can bring
 // back exactly that and nothing an admin suspended for real.
 export async function applySiteMode(mode: SiteMode) {
@@ -24,6 +49,7 @@ export async function applySiteMode(mode: SiteMode) {
     }
     await db.collection("shows").updateMany({ seed: true, published: true }, { $set: { published: false, sampleHidden: true } });
     await db.collection("reviews").updateMany({ seed: true, isHidden: { $ne: true } }, { $set: { isHidden: true, sampleHidden: true } });
+    await markSampleRecords(true);
   } else {
     for (const user of await users().find({ sampleHidden: true }).toArray()) {
       await users().updateOne({ _id: user._id }, { $unset: { sampleHidden: 1 } });
@@ -32,6 +58,7 @@ export async function applySiteMode(mode: SiteMode) {
     }
     await db.collection("shows").updateMany({ sampleHidden: true }, { $set: { published: true }, $unset: { sampleHidden: 1 } });
     await db.collection("reviews").updateMany({ sampleHidden: true }, { $set: { isHidden: false }, $unset: { sampleHidden: 1 } });
+    await markSampleRecords(false);
   }
   await saveSiteMode(mode);
   return { mode, accounts };
