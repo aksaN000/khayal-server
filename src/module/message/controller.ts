@@ -6,7 +6,7 @@ import { AppError } from "../../utils/AppError.js";
 import { personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { demoCan, isDemo, isSample } from "../../utils/demo.js";
-import { accessOf } from "../../utils/studio.js";
+import { accessOf, can } from "../../utils/studio.js";
 import { blockedBetween } from "../../utils/privacy.js";
 import { rateLimit } from "../../utils/rateLimit.js";
 import { publish } from "../../utils/realtime.js";
@@ -110,7 +110,11 @@ async function inbox(req: Request, res: Response) {
 }
 
 async function unread(req: Request, res: Response) {
-  sendResponse(res, { message: "Unread conversations", data: { count: await messageModel.unreadCount(toObjectId(req.user!.id)!) } });
+  const me = toObjectId(req.user!.id)!;
+  const answerable = (await studioModel.studiosOf(me)).filter((studio) => !studio.isBanned && can(accessOf(studio, me), "messages"));
+  const [count, ...counts] = await Promise.all([messageModel.unreadCount(me), ...answerable.map((studio) => messageModel.unreadCount(studio._id))]);
+  const studios = Object.fromEntries(answerable.map((studio, index) => [String(studio._id), counts[index]]));
+  sendResponse(res, { message: "Unread conversations", data: { count, studios } });
 }
 
 async function withPerson(req: Request, res: Response) {

@@ -35,6 +35,10 @@ try {
   check("the owner and members who answer messages are told; others are not", notes.some((n) => n.userId.equals(id.owner)) && notes.some((n) => n.userId.equals(id.helper)) && !notes.some((n) => n.userId.equals(id.quiet)));
   check("the notification opens the studio inbox", notes[0]?.link === `/dashboard/studio/${studioId}/inbox?c=${conv}`, notes[0]?.link);
 
+  const counts = (await call("GET", "/messages/unread", T.owner)).body.data;
+  check("the owner sees the studio's unread count beside their own", counts.studios?.[String(studioId)] === 1 && counts.count === 0, JSON.stringify(counts));
+  check("a member who does not answer messages gets no studio count", !(String(studioId) in ((await call("GET", "/messages/unread", T.quiet)).body.data.studios ?? {})));
+
   // the team answers
   check("a member without the messages right cannot open the inbox", (await as(studioId, "GET", "/messages", T.quiet)).status === 403);
   const inbox = await as(studioId, "GET", "/messages", T.helper);
