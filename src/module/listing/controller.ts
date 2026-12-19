@@ -145,7 +145,8 @@ async function getSimilar(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid listing id");
   const work = await rubaiModel.findDetail(id);
   if (!work) throw new AppError(404, "This work could not be found");
-  const limit = 4;
+  // a few spare, so the page can leave out works already shown from the same studio and still fill a row
+  const limit = 8;
   const rows = work.embedding
     ? await rubaiModel.search({ vector: work.embedding, excludeId: id, limit })
     : await rubaiModel.search({ category: work.category?.slug, excludeId: id, limit });
