@@ -69,24 +69,39 @@ function markListingSold(listingId: ObjectId, orderId: ObjectId, now: Date) {
   return listings().findOneAndUpdate(
     { _id: listingId, status: { $in: ["approved", "reserved"] }, stock: { $gt: 0 }, $or: [held, free] },
     [
+      // print numbers: a number freed by a cancelled order is given out again first, so no number is ever issued twice or skipped
+      { $set: { _free: { $ifNull: ["$editionFree", []] }, _issued: { $ifNull: ["$editionIssued", { $subtract: [{ $ifNull: ["$editionSize", 1] }, "$stock"] }] } } },
+      { $set: { lastEdition: { $cond: [{ $gt: [{ $size: "$_free" }, 0] }, { $min: "$_free" }, { $add: ["$_issued", 1] }] } } },
       {
         $set: {
+          editionFree: { $filter: { input: "$_free", cond: { $ne: ["$$this", "$lastEdition"] } } },
+          editionIssued: { $max: ["$_issued", "$lastEdition"] },
           holds: { $filter: { input: { $ifNull: ["$holds", []] }, cond: { $ne: ["$$this.orderId", orderId] } } },
           stock: { $subtract: ["$stock", 1] },
           updatedAt: now,
         },
       },
       { $set: { status: { $cond: [{ $lte: ["$stock", 0] }, "sold", "$status"] }, isFeatured: { $cond: [{ $lte: ["$stock", 0] }, false, "$isFeatured"] } } },
+      { $unset: ["_free", "_issued"] },
     ],
     { returnDocument: "after" },
   );
 }
 
-function relistListing(listingId: ObjectId) {
-  return listings().updateOne({ _id: listingId, status: { $in: ["approved", "sold", "reserved"] } }, [
-    { $set: { stock: { $add: [{ $ifNull: ["$stock", 0] }, 1] }, updatedAt: new Date() } },
-    // a custom piece goes back to waiting for its person, never to the public
-    { $set: { status: { $cond: [{ $gt: ["$customFor", null] }, "reserved", "approved"] } } },
+// A cancelled or refunded order gives its print back: the stock returns (also while the work is being reviewed again)
+// and its number goes back on the list to be issued next.
+function relistListing(listingId: ObjectId, edition?: string | null) {
+  const number = edition ? Number.parseInt(edition, 10) : Number.NaN;
+  return listings().updateOne({ _id: listingId, status: { $in: ["approved", "sold", "reserved", "pending", "rejected"] } }, [
+    {
+      $set: {
+        stock: { $add: [{ $ifNull: ["$stock", 0] }, 1] },
+        ...(Number.isInteger(number) ? { editionFree: { $concatArrays: [{ $ifNull: ["$editionFree", []] }, [number]] } } : {}),
+        updatedAt: new Date(),
+      },
+    },
+    // a sold-out work is available again; a custom piece goes back to waiting for its person, never to the public
+    { $set: { status: { $cond: [{ $ne: ["$status", "sold"] }, "$status", { $cond: [{ $gt: ["$customFor", null] }, "reserved", "approved"] }] } } },
   ]);
 }
 

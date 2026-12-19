@@ -20,19 +20,20 @@ function window(range: Range) {
 
 type Metric = { current: number; previous: number; series: { t: string; v: number }[] };
 
-async function metric(collection: string, match: Document, value: Document | number | string, range: Range): Promise<Metric> {
+// dated by when a thing happened: created for people and works, paid for money
+async function metric(collection: string, match: Document, value: Document | number | string, range: Range, dateField = "createdAt"): Promise<Metric> {
   const { start, previousStart, unit } = window(range);
   const [result] = await getDB()
     .collection(collection)
     .aggregate([
-      { $match: { ...match, ...(await realOnly()), createdAt: { $gte: previousStart } } },
+      { $match: { ...match, ...(await realOnly()), [dateField]: { $gte: previousStart } } },
       {
         $facet: {
-          current: [{ $match: { createdAt: { $gte: start } } }, { $group: { _id: null, v: { $sum: value } } }],
-          previous: [{ $match: { createdAt: { $lt: start } } }, { $group: { _id: null, v: { $sum: value } } }],
+          current: [{ $match: { [dateField]: { $gte: start } } }, { $group: { _id: null, v: { $sum: value } } }],
+          previous: [{ $match: { [dateField]: { $lt: start } } }, { $group: { _id: null, v: { $sum: value } } }],
           series: [
-            { $match: { createdAt: { $gte: start } } },
-            { $group: { _id: { $dateTrunc: { date: "$createdAt", unit, timezone: TZ } }, v: { $sum: value } } },
+            { $match: { [dateField]: { $gte: start } } },
+            { $group: { _id: { $dateTrunc: { date: `$${dateField}`, unit, timezone: TZ } }, v: { $sum: value } } },
             { $sort: { _id: 1 } },
             { $project: { _id: 0, t: { $dateToString: { date: "$_id", format: "%Y-%m-%d", timezone: TZ } }, v: 1 } },
           ],
@@ -153,16 +154,21 @@ async function activity(sellerId?: ObjectId) {
   return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 12);
 }
 
+// what buyers paid and kept paid: refunds taken off, and cancelled orders (a refund still to finish by hand) left out
+const KEPT_SALES = { paymentStatus: "paid", status: { $ne: "cancelled" } };
+const KEPT_AMOUNT = { $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }] };
+
 async function adminOverview(range: Range) {
   const real = await realOnly();
   const db = getDB();
   const paid = { paymentStatus: { $in: ["paid", "refunded"] } };
-  const [people, works, orders, revenue, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events, openProblems] =
+  const [people, works, orders, revenue, fees, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events, openProblems, failedRefunds] =
     await Promise.all([
       metric("user", {}, 1, range),
       metric("listings", {}, 1, range),
-      metric("orders", paid, 1, range),
-      metric("orders", { paymentStatus: "paid" }, "$amount", range),
+      metric("orders", paid, 1, range, "paidAt"),
+      metric("orders", KEPT_SALES, KEPT_AMOUNT, range, "paidAt"),
+      metric("orders", KEPT_SALES, "$fee", range, "paidAt"),
       db.collection("listings").aggregate([{ $match: real }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }]).toArray(),
       db
         .collection("listings")
@@ -184,6 +190,8 @@ async function adminOverview(range: Range) {
       db.collection("orders").countDocuments({ ...real, status: "confirmed", paidAt: { $lt: new Date(Date.now() - 3 * DAY) } }),
       activity(),
       db.collection("orders").countDocuments({ ...OPEN_PROBLEM, ...real }),
+      // cancelled but still paid: the gateway did not confirm the refund, so it is finished by hand
+      db.collection("orders").countDocuments({ ...real, status: "cancelled", paymentStatus: "paid" }),
     ]);
   const { keys, unit } = bucketKeys(range);
   return {
@@ -194,6 +202,7 @@ async function adminOverview(range: Range) {
       works: { ...works, series: fill(works.series, keys) },
       orders: { ...orders, series: fill(orders.series, keys) },
       revenue: { ...revenue, series: fill(revenue.series, keys) },
+      fees: { ...fees, series: fill(fees.series, keys) },
     },
     attention: {
       pendingWorks,
@@ -203,6 +212,7 @@ async function adminOverview(range: Range) {
       openReports,
       lateShipments,
       openProblems,
+      failedRefunds,
     },
     listingStatus,
     topCategories,
@@ -213,8 +223,9 @@ async function adminOverview(range: Range) {
 async function sellerOverview(sellerId: ObjectId, range: Range) {
   const db = getDB();
   const [orders, earnings, works, listingStatus, totals, topWorks, ratings, user, toShip, rejected, events, problems, collected] = await Promise.all([
-    metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range),
-    metric("orders", { sellerId, paymentStatus: "paid" }, "$sellerEarning", range),
+    metric("orders", { sellerId, paymentStatus: { $in: ["paid", "refunded"] } }, 1, range, "paidAt"),
+    // earned once the work is on its way: shipped or delivered, less anything refunded
+    metric("orders", { sellerId, paymentStatus: "paid", status: { $in: ["shipped", "delivered"] } }, { $max: [0, { $subtract: ["$sellerEarning", { $ifNull: ["$refundedAmount", 0] }] }] }, range, "paidAt"),
     metric("listings", { sellerId }, 1, range),
     db
       .collection("listings")

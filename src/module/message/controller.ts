@@ -311,8 +311,10 @@ async function unsendMessage(req: Request, res: Response) {
   if (minutesSince(message.createdAt) >= UNSEND_MINUTES) throw new AppError(409, `Messages can be unsent for ${UNSEND_MINUTES} minutes after sending`);
   const unsent = await messageModel.unsend(message);
   // unsending an offer takes the piece back too, as long as nobody has started paying
-  if (unsent && message.work && message.work.sellerId.equals(actor.me._id)) await listingModel.withdrawCustomPiece(message.work._id, conversation._id);
-  await changed(res, actor, conversation, unsent ?? (await messageModel.findBySeq(conversation._id, message.seq)), "Unsent for everyone");
+  const offer = Boolean(unsent && message.work && message.work.sellerId.equals(actor.me._id));
+  const withdrawn = offer ? (await listingModel.withdrawCustomPiece(message.work!._id, conversation._id)).deletedCount > 0 : false;
+  const note = offer && !withdrawn ? "Unsent. The piece stays, because they have started paying for it" : "Unsent for everyone";
+  await changed(res, actor, conversation, unsent ?? (await messageModel.findBySeq(conversation._id, message.seq)), note);
 }
 
 async function reactMessage(req: Request, res: Response) {

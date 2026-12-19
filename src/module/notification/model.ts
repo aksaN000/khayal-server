@@ -20,7 +20,7 @@ const users = () => getDB().collection<UserDoc>("user");
 // A hidden work goes to the roles that look after works; a hidden post or comment to those that write them.
 const STUDIO_PERMISSION_FOR = (type: string, link: string): StudioPermission =>
   type === "content_hidden"
-    ? link.startsWith("/listings") ? "works" : "posts"
+    ? "posts"
     : type === "custom_piece"
       ? "messages"
       : type.startsWith("order_") || type.startsWith("payment_") || type.startsWith("problem_") || type === "review_new"

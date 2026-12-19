@@ -264,13 +264,16 @@ async function updateListing(req: Request, res: Response) {
   if ("palette" in req.body) changes.colours = coloursOf(req.body.palette);
   const kind = req.body.kind ?? listing.kind;
   if ("kind" in req.body || "editionSize" in req.body) {
+    const collected = listing.kind === "print" && listing.editionSize ? listing.editionSize - listing.stock : 0;
+    if (kind !== listing.kind && collected > 0) throw new AppError(409, `${collected} prints are already collected, so this edition cannot become an original`);
     if (kind === "original") Object.assign(changes, { editionSize: null, stock: listing.kind === "original" ? listing.stock : 1 });
     else {
       const size = req.body.editionSize ?? listing.editionSize;
       if (!size) throw new AppError(400, "Give the size of the print edition, like 25");
-      const collected = listing.kind === "print" && listing.editionSize ? listing.editionSize - listing.stock : 0;
       if (size < collected) throw new AppError(400, `${collected} prints are already collected, so the edition cannot be smaller than that`);
       Object.assign(changes, { editionSize: size, stock: size - collected });
+      // closing the edition at the number already collected makes it sold out
+      if (size === collected && collected > 0) Object.assign(changes, { status: "sold", isFeatured: false });
     }
   }
   if (categoryId || newCategory) {
@@ -278,10 +281,13 @@ async function updateListing(req: Request, res: Response) {
     Object.assign(changes, await resolveCategory({ categoryId: toObjectId(categoryId), newCategory }, listing.sellerId, cover));
   }
 
-  const contentChanged = CONTENT_FIELDS.some((field) => field in req.body);
+  // crediting one of the studio's own people needs no review; a typed name is new public text, so it does
+  const typedCredit = Boolean(req.body.credit && !req.body.credit.userId);
+  const contentChanged = CONTENT_FIELDS.some((field) => field in req.body) || typedCredit;
   let message = "Your changes were saved";
-  // a custom piece stays reserved for its person; it is never listed, so it needs no review
-  if (contentChanged && listing.status !== "pending" && !reserved) {
+  // a custom piece stays reserved for its person; it is never listed, so it needs no review.
+  // A rejected work goes back for review after any edit, since the fix asked for may be the price or condition.
+  if ((contentChanged || listing.status === "rejected") && listing.status !== "pending" && !reserved && changes.status !== "sold") {
     changes.status = "pending";
     changes.isFeatured = false;
     changes.rejectionReason = null;

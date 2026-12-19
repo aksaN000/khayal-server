@@ -12,6 +12,7 @@ import { escapeRegex } from "../../utils/escapeRegex.js";
 import { reviewerShown } from "../user/model.js";
 import { accessOf } from "../../utils/studio.js";
 import { realOnly } from "../site/model.js";
+import { sellerKind } from "../../utils/artist.js";
 
 // Public pages never carry the reviewer's account id, so a review signed "A collector in Dhaka" stays that way.
 const publicReview = ({ reviewerId: _reviewerId, orderId: _orderId, ...review }: ReviewDoc) => review;
@@ -22,7 +23,7 @@ async function createReview(req: Request, res: Response) {
   const orderId = toObjectId(req.body.orderId)!;
   const order = await reviewModel.findOrder(orderId);
   if (!order || !order.buyerId.equals(req.user!.id)) throw new AppError(404, "This order could not be found");
-  if (order.status !== "delivered") throw new AppError(409, "You can review the studio once the work is delivered");
+  if (order.status !== "delivered") throw new AppError(409, `You can review the ${sellerKind(order.seller)} once the work is delivered`);
   if (order.reviewed) throw new AppError(409, "You already reviewed this order");
   const seller = await orderModel.findUser(order.sellerId);
   if (seller?.kind === "studio" && accessOf(seller, order.buyerId)) throw new AppError(409, "You are part of this studio now, so you cannot review it");
@@ -51,7 +52,7 @@ async function createReview(req: Request, res: Response) {
   }
   await reviewModel.markOrderReviewed(orderId, now);
   await notificationModel.notify(order.sellerId, "review_new", `${data.reviewer.name} gave "${order.listing.title}" ${data.rating} star${data.rating === 1 ? "" : "s"}.`, `/artists/${String(order.sellerId)}?tab=reviews`);
-  sendResponse(res, { statusCode: 201, message: "Thank you. Your review is now on the studio page.", data });
+  sendResponse(res, { statusCode: 201, message: "Thank you. Your review is now on their page.", data });
 }
 
 async function getMine(req: Request, res: Response) {

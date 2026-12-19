@@ -8,6 +8,7 @@ import { AppError } from "../../utils/AppError.js";
 import { notificationModel } from "../notification/model.js";
 import { createGatewaySession, refundOrder } from "../payment/service.js";
 import { orderModel } from "./model.js";
+import { sellerKind } from "../../utils/artist.js";
 
 export const HOLD_MINUTES = 30;
 export const MAX_OPEN_CHECKOUTS = 3;
@@ -29,7 +30,7 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   const listing = await orderModel.findListing(listingId);
   if (!listing || listing.status === "pending" || listing.status === "rejected") throw new AppError(404, "This work could not be found");
   if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "Every print in this edition has been collected" : "This work has already found a home");
-  if (listing.seller.suspended) throw new AppError(409, "This studio is paused, so the work cannot be bought right now");
+  if (listing.seller.suspended) throw new AppError(409, `This ${sellerKind(listing.seller)} is paused, so the work cannot be bought right now`);
   if (listing.sellerId.equals(buyerId)) throw new AppError(400, "You cannot buy your own work");
   if (listing.customFor && !listing.customFor.equals(buyerId)) throw new AppError(404, "This work could not be found");
   if (listing.status === "reserved" && !listing.customFor) throw new AppError(404, "This work could not be found");
@@ -41,10 +42,13 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   if (isDemo(user) && !(await sampleSeller(listing.sellerId))) throw new AppError(403, "Demo accounts collect from the sample shops only. Create your own account to collect from real artists.");
 
   const existing = await orderModel.findOpenCheckout(buyerId, listingId, now);
-  if (existing && existing.method === input.method && existing.checkoutUrl) {
+  const sameAddress = existing && JSON.stringify(existing.shippingAddress) === JSON.stringify(input.shippingAddress);
+  if (existing && existing.method === input.method && existing.checkoutUrl && (sameAddress || existing.method === "stripe")) {
+    // Stripe's page does not carry the address, so a corrected one is simply saved on the open order
+    if (!sameAddress) await orderModel.update(existing._id, { shippingAddress: input.shippingAddress });
     return { orderId: String(existing._id), url: existing.checkoutUrl, holdUntil: existing.holdUntil };
   }
-  if (existing) await cancelCheckout(existing, "You switched to a different payment method");
+  if (existing) await cancelCheckout(existing, existing.method === input.method ? "You changed the delivery address" : "You switched to a different payment method");
 
   if ((await orderModel.countOpenCheckouts(buyerId, now)) >= MAX_OPEN_CHECKOUTS) {
     throw new AppError(429, `You already have ${MAX_OPEN_CHECKOUTS} checkouts open. Finish or cancel one before starting another.`);
@@ -156,7 +160,7 @@ export async function cancelPaidOrder(order: OrderDoc, by: "buyer" | "system", n
   const claimed = await orderModel.transition(order._id, { status: "confirmed" }, { status: "cancelled" }, event("cancelled", note, by));
   if (!claimed) throw new AppError(409, "This order changed just now. Please refresh.");
   // the work is free again whatever happens with the refund
-  await orderModel.relistListing(order.listingId);
+  await orderModel.relistListing(order.listingId, order.listing.edition);
   let updated: OrderDoc | null;
   try {
     const refunded = await refundOrder(claimed, claimed.amount, by === "buyer" ? "buyer_cancelled" : "not_shipped");
@@ -186,14 +190,20 @@ export async function refundByAdmin(order: OrderDoc, amount: number | undefined,
   if (refunded <= 0) throw new AppError(409, "This order has already been refunded in full");
   const total = order.refundedAmount + refunded;
   const fully = total >= order.amount;
+  // a refund given while a problem report is open is the decision on it, so the report does not stay open for ever
+  const settles = order.problem && !order.problem.decision ? { "problem.decision": { outcome: fully ? "full" : "partial", amount: refunded, note, decidedAt: new Date() } } : {};
   const updated = await orderModel.transition(
     order._id,
     {},
-    { refundedAmount: total, ...(fully ? { status: "refunded" as const, paymentStatus: "refunded" as const } : {}) },
+    { refundedAmount: total, ...settles, ...(fully ? { status: "refunded" as const, paymentStatus: "refunded" as const } : {}) } as Partial<OrderDoc>,
     event(fully ? "refunded" : order.status, `Khayal refunded ${refunded.toLocaleString("en-IN")} taka. ${note}`, "admin"),
   );
-  if (fully && ["confirmed", "pending"].includes(order.status)) await orderModel.relistListing(order.listingId);
-  await notificationModel.notify(order.buyerId, "order_refunded", `Khayal refunded ${refunded.toLocaleString("en-IN")} taka for "${order.listing.title}".`, orderLink(order, "buyer"));
+  if (fully && ["confirmed", "pending"].includes(order.status)) await orderModel.relistListing(order.listingId, order.listing.edition);
+  const told = `Khayal refunded ${refunded.toLocaleString("en-IN")} taka for "${order.listing.title}". ${note}`;
+  await Promise.all([
+    notificationModel.notify(order.buyerId, "order_refunded", told, orderLink(order, "buyer")),
+    notificationModel.notify(order.sellerId, "order_refunded", fully && order.status === "confirmed" ? `${told} The order is closed, so there is nothing to ship.` : told, orderLink(order, "seller")),
+  ]);
   return updated!;
 }
 
@@ -221,6 +231,7 @@ export async function replyToProblem(order: OrderDoc, reply: string, byName?: st
     event(order.status, "The artist replied to the problem report", "artist", byName),
   );
   if (!updated) throw new AppError(409, "There is no open problem to reply to, or you already replied");
+  await notificationModel.notify(order.buyerId, "problem_reply", `The ${sellerKind(order.seller)} replied to your problem report on "${order.listing.title}". Khayal will decide soon.`, orderLink(order, "buyer"));
   return updated;
 }
 
@@ -259,7 +270,7 @@ export async function runProtection(force = false) {
   const skipSamples = await isLive();
   let cancelled = 0;
   for (const order of await orderModel.findUnshippedSince(new Date(now - SHIP_WITHIN_DAYS * DAY), skipSamples)) {
-    await cancelPaidOrder(order, "system", `Cancelled automatically because the studio did not ship within ${SHIP_WITHIN_DAYS} days`).catch(() => null);
+    await cancelPaidOrder(order, "system", `Cancelled automatically because the ${sellerKind(order.seller)} did not ship within ${SHIP_WITHIN_DAYS} days`).catch(() => null);
     cancelled++;
   }
   let delivered = 0;

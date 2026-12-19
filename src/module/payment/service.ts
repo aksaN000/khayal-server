@@ -151,14 +151,14 @@ export async function confirmPayment(order: OrderDoc, info: Confirmation) {
     return cancelled!;
   }
   if (listing.kind === "print" && listing.editionSize) {
-    const edition = `${listing.editionSize - listing.stock}/${listing.editionSize}`;
+    const edition = `${listing.lastEdition ?? listing.editionSize - listing.stock}/${listing.editionSize}`;
     await orderModel.update(order._id, { "listing.edition": edition } as Partial<OrderDoc>);
     paid.listing.edition = edition;
   }
 
   await Promise.all([
     notificationModel.notify(order.sellerId, "order_new", `New order: "${order.listing.title}" was paid. Please ship it within 5 days.`, `/dashboard/seller/sales?order=${String(order._id)}`),
-    notificationModel.notify(order.buyerId, "payment_success", `Payment received for "${order.listing.title}". The studio has been told.`, `/dashboard/user/orders/${String(order._id)}`),
+    notificationModel.notify(order.buyerId, "payment_success", `Payment received for "${order.listing.title}". ${order.seller.businessName ?? order.seller.name} has been told.`, `/dashboard/user/orders/${String(order._id)}`),
   ]);
   return paid;
 }
@@ -179,7 +179,8 @@ export async function confirmStripeSession(sessionId: string) {
     method: "stripe",
     raw: { sessionId: session.id, paymentIntent: intent, status: session.status, paymentStatus: session.payment_status },
   });
-  return { order: confirmed, paid: true };
+  // a payment for a work that was no longer available is refunded straight away, so it is not a purchase
+  return { order: confirmed, paid: confirmed.paymentStatus === "paid" };
 }
 
 export async function refundOrder(order: OrderDoc, amount: number, reason: string) {

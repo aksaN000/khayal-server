@@ -58,7 +58,8 @@ function remove(id: ObjectId) {
 
 // A custom piece taken back before anyone started paying for it.
 function withdrawCustomPiece(id: ObjectId, conversationId: ObjectId) {
-  return listings().deleteOne({ _id: id, conversationId, customFor: { $ne: null }, status: "reserved", holds: { $size: 0 } });
+  // a checkout that ran out does not count, only someone paying right now
+  return listings().deleteOne({ _id: id, conversationId, customFor: { $ne: null }, status: "reserved", holds: { $not: { $elemMatch: { until: { $gt: new Date() } } } } });
 }
 
 const views = () => getDB().collection<{ listingId: ObjectId; day: Date; n: number; seed?: boolean }>("listingViews");

@@ -175,6 +175,10 @@ export type ListingDoc = {
   framed: boolean;
   editionSize: number | null;
   stock: number;
+  // print numbers given out so far, numbers freed by cancelled orders, and the number of the latest sale
+  editionIssued?: number;
+  editionFree?: number[];
+  lastEdition?: number;
   original: OriginalCredit | null;
   deliveryFee: number;
   rejectionReason: string | null;

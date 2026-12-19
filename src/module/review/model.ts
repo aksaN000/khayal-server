@@ -21,7 +21,7 @@ function findOrder(id: ObjectId) {
 function markOrderReviewed(id: ObjectId, at: Date) {
   return orders().updateOne(
     { _id: id },
-    { $set: { reviewed: true, updatedAt: at }, $push: { timeline: { status: "reviewed", at, note: "The buyer reviewed the studio", by: "buyer" } } },
+    { $set: { reviewed: true, updatedAt: at }, $push: { timeline: { status: "reviewed", at, note: "The buyer left a review", by: "buyer" } } },
   );
 }
 

@@ -10,6 +10,9 @@ export const isVerifiedArtist = (user: ArtistFields) => Boolean(user.artistVerif
 
 export const makesArt = (user: ArtistFields) => isVerifiedArtist(user) || user.role === "seller" || Boolean(user.sellerStatus) || Boolean(user.makesArt);
 
+// whether a seller is a studio or an artist selling under their own name, for wording (the site has the same helper)
+export const sellerKind = (seller: { businessName?: string | null }) => (seller.businessName ? "studio" : "artist");
+
 export const CARD_FIELDS = { name: 1, image: 1, city: 1, showCity: 1, bio: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, followerCount: 1, createdAt: 1 } as const;
 
 export function personCard(user: UserDoc & { works?: number }, following?: Set<string>) {

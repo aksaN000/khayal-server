@@ -70,7 +70,8 @@ async function resolveReport(req: Request, res: Response) {
   if (action === "hide") {
     if (report.targetType === "user") throw new AppError(400, "People cannot be hidden. Ban the account instead.");
     await reportModel.hide(report.targetType, report.targetId, note);
-    if (report.snapshot.authorId) await notificationModel.notify(report.snapshot.authorId, "content_hidden", `Something you shared was hidden after a report: ${note}`, report.snapshot.link);
+    // a hidden work reaches the roles that look after works, a hidden post or comment the ones that write them
+    if (report.snapshot.authorId) await notificationModel.notify(report.snapshot.authorId, report.targetType === "listing" ? "listing_hidden" : "content_hidden", `Something you shared was hidden after a report: ${note}`, report.snapshot.link);
     await reportModel.resolveAll(report.targetType, report.targetId, { ...done, status: "actioned", action: "hidden" });
     sendResponse(res, { message: "The content is hidden" });
     return;

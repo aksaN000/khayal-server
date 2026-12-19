@@ -22,6 +22,7 @@ import {
 import { type OrderListQuery, orderListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { realOnly } from "../site/model.js";
+import { sellerKind } from "../../utils/artist.js";
 
 const SORTS: Record<OrderListQuery["sort"], Sort> = {
   newest: { createdAt: -1 },
@@ -111,7 +112,7 @@ async function ship(req: Request, res: Response) {
 
 async function deliver(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["buyer"]);
-  sendResponse(res, { message: "Thank you for confirming. You can now review the studio.", data: await confirmDelivery(order, "buyer") });
+  sendResponse(res, { message: `Thank you for confirming. You can now review the ${sellerKind(order.seller)}.`, data: await confirmDelivery(order, "buyer") });
 }
 
 async function cancel(req: Request, res: Response) {
@@ -126,7 +127,7 @@ async function refund(req: Request, res: Response) {
 
 async function problem(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["buyer"]);
-  sendResponse(res, { message: "Problem reported. The studio can reply, and our team will decide.", data: await reportProblem(order, req.body.reason, req.body.photos) });
+  sendResponse(res, { message: `Problem reported. The ${sellerKind(order.seller)} can reply, and our team will decide.`, data: await reportProblem(order, req.body.reason, req.body.photos) });
 }
 
 async function reply(req: Request, res: Response) {
