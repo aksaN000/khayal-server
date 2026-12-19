@@ -30,6 +30,7 @@ import { studioRoutes } from "./module/studio/route.js";
 import { uploadRoutes } from "./module/upload/route.js";
 import { userRoutes } from "./module/user/route.js";
 import { wishlistRoutes } from "./module/wishlist/route.js";
+import { collectionRoutes } from "./module/collection/route.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -76,6 +77,7 @@ app.use("/rubai", rubaiRoutes);
 app.use("/seller-applications", applicationRoutes);
 app.use("/users", userRoutes);
 app.use("/wishlist", wishlistRoutes);
+app.use("/collections", collectionRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

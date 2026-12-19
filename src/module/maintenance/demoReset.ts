@@ -12,7 +12,7 @@ import { userModel } from "../user/model.js";
 // to how the sample data left it: their profiles and settings, the studios they run or work at, the works of
 // those shops, and their posts, comments, appreciations, follows and show proposals.
 
-type Snapshot = { _id: string; kind: "user" | "listing" | "post" | "comment" | "follow" | "appreciation" | "order" | "payment" | "review"; at: Date; doc: Document };
+type Snapshot = { _id: string; kind: "user" | "listing" | "post" | "comment" | "follow" | "appreciation" | "order" | "payment" | "review" | "collection"; at: Date; doc: Document };
 
 const snapshots = () => getDB().collection<Snapshot>("demoSnapshots");
 const users = () => getDB().collection<UserDoc>("user");
@@ -54,7 +54,7 @@ export async function takeDemoSnapshot() {
   const at = new Date();
   const sampleOrders = await db.collection("orders").find({ seed: true, $or: [{ buyerId: { $in: ids } }, { sellerId: { $in: ids } }] }).toArray();
   const orderIds = sampleOrders.map((order) => order._id);
-  const [accounts, listings, posts, comments, follows, appreciations, payments, reviews] = await Promise.all([
+  const [accounts, listings, posts, comments, follows, appreciations, payments, reviews, collections] = await Promise.all([
     users().find({ _id: { $in: ids } }).toArray(),
     db.collection("listings").find({ sellerId: { $in: ids } }).toArray(),
     db.collection("posts").find({ authorId: { $in: ids }, seed: true }).toArray(),
@@ -63,6 +63,7 @@ export async function takeDemoSnapshot() {
     db.collection("appreciations").find({ userId: { $in: ids } }).toArray(),
     db.collection("payments").find({ orderId: { $in: orderIds } }).toArray(),
     db.collection("reviews").find({ orderId: { $in: orderIds } }).toArray(),
+    db.collection("collections").find({ ownerId: { $in: ids } }).toArray(),
   ]);
   const rows: Snapshot[] = [
     ...accounts.map((doc) => ({ _id: `user:${doc._id}`, kind: "user" as const, at, doc: { _id: doc._id, ...pick(doc, USER_FIELDS) } })),
@@ -74,6 +75,7 @@ export async function takeDemoSnapshot() {
     ...sampleOrders.map((doc) => ({ _id: `order:${doc._id}`, kind: "order" as const, at, doc })),
     ...payments.map((doc) => ({ _id: `payment:${doc._id}`, kind: "payment" as const, at, doc })),
     ...reviews.map((doc) => ({ _id: `review:${doc._id}`, kind: "review" as const, at, doc })),
+    ...collections.map((doc) => ({ _id: `collection:${doc._id}`, kind: "collection" as const, at, doc })),
   ];
   await snapshots().deleteMany({});
   if (rows.length) await snapshots().insertMany(rows);
@@ -128,6 +130,8 @@ export async function resetDemoAccounts(now = new Date()) {
   if (newWorks.length) await db.collection("listings").deleteMany({ _id: { $in: newWorks } });
 
   const newPosts = await restoreDocs("posts", of("post"), { authorId: { $in: ids } }, t);
+  const newCollections = await restoreDocs("collections", of("collection"), { ownerId: { $in: ids } }, t);
+  if (newCollections.length) await db.collection("collections").deleteMany({ _id: { $in: newCollections } });
   for (const id of newPosts) await postModel.remove(id);
 
   const keptComments = new Set(of("comment").map((row) => String(row.doc._id)));

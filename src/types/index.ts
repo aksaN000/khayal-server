@@ -453,3 +453,16 @@ export type MessageDoc = {
 export const MESSAGE_REACTIONS = ["❤️", "👍", "😂", "😮", "😢", "🙏"] as const;
 export const EDIT_MINUTES = 15;
 export const UNSEND_MINUTES = 60;
+
+// A named set of works someone gathered, kept to themselves or shared on their profile.
+export type CollectionDoc = {
+  _id: ObjectId;
+  ownerId: ObjectId;
+  name: string;
+  note: string;
+  workIds: ObjectId[];
+  public: boolean;
+  seed?: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};

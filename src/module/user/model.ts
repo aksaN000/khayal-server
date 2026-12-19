@@ -111,8 +111,8 @@ async function exportFor(id: ObjectId) {
     db.collection("notifications").find({ userId: id }).sort({ createdAt: -1 }).limit(200).toArray(),
     db.collection("messages").find({ senderId: id }, { projection: { clientId: 0 } }).sort({ createdAt: -1 }).limit(1000).toArray(),
   ]);
-  const works = await db.collection("listings").find({ sellerId: id }, hide).toArray();
-  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, orders, reviews, applications, notifications, messagesSent };
+  const [works, collections] = await Promise.all([db.collection("listings").find({ sellerId: id }, hide).toArray(), db.collection("collections").find({ ownerId: id }).toArray()]);
+  return { exportedAt: new Date(), profile, posts, comments, following, followerCount: followers, works, collections, orders, reviews, applications, notifications, messagesSent };
 }
 
 async function openOrderCount(id: ObjectId) {
@@ -153,6 +153,7 @@ async function eraseData(id: ObjectId) {
     db.collection("comments").deleteMany({ $or: [{ authorId: id }, { targetType: "post", targetId: { $in: postIds } }] }),
     db.collection("appreciations").deleteMany({ $or: [{ userId: id }, { targetType: "post", targetId: { $in: postIds } }] }),
     db.collection("posts").deleteMany({ authorId: id }),
+    db.collection("collections").deleteMany({ ownerId: id }),
     db.collection("notifications").deleteMany({ userId: id }),
     db.collection("sellerApplications").deleteMany({ userId: id }),
     db.collection("reports").updateMany({ reporterId: id }, { $set: { "reporter.name": "Former member" } }),
