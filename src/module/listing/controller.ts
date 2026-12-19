@@ -266,6 +266,7 @@ async function reviewListing(req: Request, res: Response) {
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
   if (listing.status === "sold") throw new AppError(409, "A sold work cannot be reviewed again");
+  if (listing.customFor) throw new AppError(409, "A custom piece is kept for one person and is not reviewed for the public");
 
   const approve = req.body.decision === "approve";
   const data = await listingModel.update(id, {

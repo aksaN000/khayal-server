@@ -14,7 +14,7 @@ export async function targetInfo(targetType: TargetType, id: ObjectId): Promise<
     if (!post) return null;
     return { ownerId: post.authorId, title: post.caption.slice(0, 60), link: `/posts/${String(id)}`, image: post.images[0]?.thumb ?? post.images[0]?.url ?? null, text: post.caption, postedAs: post.postedAs };
   }
-  const work = await listings().findOne({ _id: id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: { sellerId: 1, title: 1, images: { $slice: 1 } } });
+  const work = await listings().findOne({ _id: id, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }, { projection: { sellerId: 1, title: 1, images: { $slice: 1 } } });
   if (!work) return null;
   return { ownerId: work.sellerId, title: work.title, link: `/listings/${String(id)}`, image: work.images[0]?.thumb ?? null, text: work.title };
 }

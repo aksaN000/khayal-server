@@ -56,7 +56,8 @@ export type SearchInput = {
 
 
 function baseFilter(input: SearchInput): Filter<ListingDoc> {
-  const filter: Filter<ListingDoc> = { status: "approved", "seller.suspended": { $ne: true } };
+  // custom pieces belong to one person and never turn up in search
+  const filter: Filter<ListingDoc> = { status: "approved", customFor: null, "seller.suspended": { $ne: true } };
   if (input.category) filter["category.slug"] = input.category;
   if (input.minPrice || input.maxPrice) filter.price = { ...(input.minPrice ? { $gte: input.minPrice } : {}), ...(input.maxPrice ? { $lte: input.maxPrice } : {}) };
   if (typeof input.framed === "boolean") filter.framed = input.framed;
@@ -103,13 +104,13 @@ async function search(input: SearchInput) {
 
 function findPublic(ids: ObjectId[]) {
   return listings()
-    .find({ _id: { $in: ids }, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: PUBLIC })
+    .find({ _id: { $in: ids }, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }, { projection: PUBLIC })
     .toArray();
 }
 
 function findDetail(id: ObjectId) {
   return listings().findOne(
-    { _id: id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } },
+    { _id: id, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } },
     { projection: { ...DETAIL, status: 1, description: 1, original: 1, year: 1, depthCm: 1, embedding: 1 } },
   );
 }
@@ -124,7 +125,7 @@ function listCategories() {
 
 function needsEmbedding(limit: number) {
   return listings()
-    .find({ status: { $in: ["approved", "sold"] }, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: EMBED_VERSION } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
+    .find({ status: { $in: ["approved", "sold"] }, customFor: null, $or: [{ embedding: { $exists: false } }, { embeddingModel: { $ne: EMBED_VERSION } }] }, { projection: { images: { $slice: 1 }, title: 1 } })
     .limit(limit)
     .toArray();
 }

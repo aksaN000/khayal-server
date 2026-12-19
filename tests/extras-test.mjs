@@ -39,6 +39,11 @@ try {
   const offer = await call("POST", `/messages/${conv}/offer`, T.artist, piece);
   check("the artist offers the finished piece in the chat", offer.status === 201 && offer.body.data.message.work?.title === piece.title, JSON.stringify(offer.body).slice(0, 200));
   customId = offer.body.data.listingId;
+  const again = await call("POST", `/messages/${conv}/offer`, T.artist, piece);
+  check("sending the same offer again does not make a second piece", again.status === 201 && again.body.data.listingId === customId && (await db.collection("listings").countDocuments({ customFor: id.fan })) === 1);
+  const spare = await call("POST", `/messages/${conv}/offer`, T.artist, { ...piece, title: `Second thoughts ${tag}`, clientId: cid() });
+  await call("DELETE", `/messages/${conv}/messages/${spare.body.data.message.seq}`, T.artist);
+  check("unsending an offer takes the piece back", !(await db.collection("listings").findOne({ _id: new ObjectId(spare.body.data.listingId) })));
   const doc = await db.collection("listings").findOne({ _id: new ObjectId(customId) });
   check("it is reserved for that person", doc.status === "reserved" && doc.customFor.equals(id.fan));
   check("nobody else can open it", (await call("GET", `/listings/${customId}`)).status === 404 && (await call("GET", `/listings/${customId}`, T.owner)).status === 404);

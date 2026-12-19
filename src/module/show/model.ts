@@ -63,14 +63,14 @@ function remove(id: ObjectId) {
 
 async function worksFor(ids: ObjectId[], includeHidden = false) {
   const rows = await listings()
-    .find({ _id: { $in: ids }, ...(includeHidden ? {} : { status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }) }, { projection: WORK_FIELDS })
+    .find({ _id: { $in: ids }, ...(includeHidden ? {} : { status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }) }, { projection: WORK_FIELDS })
     .toArray();
   const order = new Map(ids.map((id, index) => [String(id), index]));
   return rows.sort((a, b) => (order.get(String(a._id)) ?? 0) - (order.get(String(b._id)) ?? 0));
 }
 
 function countLive(ids: ObjectId[]) {
-  return listings().countDocuments({ _id: { $in: ids }, status: { $in: ["approved", "sold"] } });
+  return listings().countDocuments({ _id: { $in: ids }, status: { $in: ["approved", "sold"] }, customFor: null });
 }
 
 function byCurator(curatorId: ObjectId) {

@@ -175,7 +175,7 @@ async function getDirectory(req: Request, res: Response) {
 async function creditedWorks(id: ObjectId) {
   const rows = await getDB()
     .collection<ListingDoc>("listings")
-    .find({ "credit.userId": id, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } }, { projection: { title: 1, images: 1, sellerId: 1, "seller.name": 1, status: 1, kind: 1 } })
+    .find({ "credit.userId": id, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }, { projection: { title: 1, images: 1, sellerId: 1, "seller.name": 1, status: 1, kind: 1 } })
     .sort({ createdAt: -1 })
     .limit(12)
     .toArray();

@@ -27,7 +27,7 @@ function statsStages() {
         from: "listings",
         let: { sellerId: "$_id" },
         pipeline: [
-          { $match: { $expr: { $eq: ["$sellerId", "$$sellerId"] }, status: { $in: ["approved", "sold"] } } },
+          { $match: { $expr: { $eq: ["$sellerId", "$$sellerId"] }, status: { $in: ["approved", "sold"] }, customFor: null } },
           { $group: { _id: "$status", n: { $sum: 1 }, cover: { $first: { $first: "$images.url" } } } },
         ],
         as: "works",

@@ -17,7 +17,7 @@ function findListings(ids: ObjectId[]) {
 }
 
 function listingExists(id: ObjectId) {
-  return listings().countDocuments({ _id: id, status: { $in: ["approved", "sold"] } }, { limit: 1 });
+  return listings().countDocuments({ _id: id, status: { $in: ["approved", "sold"] }, customFor: null }, { limit: 1 });
 }
 
 function add(userId: ObjectId, listingId: ObjectId) {

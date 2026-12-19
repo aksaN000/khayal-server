@@ -35,7 +35,7 @@ function findById(id: ObjectId) {
 }
 
 function findOwnListing(id: ObjectId, sellerId: ObjectId) {
-  return listings().findOne({ _id: id, sellerId, status: { $in: ["approved", "sold"] } }, { projection: { title: 1, price: 1, images: { $slice: 1 }, status: 1 } });
+  return listings().findOne({ _id: id, sellerId, status: { $in: ["approved", "sold"] }, customFor: null }, { projection: { title: 1, price: 1, images: { $slice: 1 }, status: 1 } });
 }
 
 function update(id: ObjectId, set: Partial<PostDoc>) {
@@ -67,7 +67,7 @@ function postsBefore(authorIds: ObjectId[] | null, before: Date | undefined, lim
 function worksBefore(sellerIds: ObjectId[], before: Date | undefined, limit: number) {
   return listings()
     .aggregate<ListingDoc & { at: Date }>([
-      { $match: { sellerId: { $in: sellerIds }, status: { $in: ["approved", "sold"] }, "seller.suspended": { $ne: true } } },
+      { $match: { sellerId: { $in: sellerIds }, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } } },
       { $addFields: { at: { $ifNull: ["$approvedAt", "$createdAt"] } } },
       ...(before ? [{ $match: { at: { $lt: before } } }] : []),
       { $sort: { at: -1 } },
