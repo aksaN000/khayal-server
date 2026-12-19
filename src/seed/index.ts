@@ -326,8 +326,10 @@ async function seed() {
       );
     }
   }
-  // the Murshidabad darbar opens the home page until the team chooses another work
-  const week = await db.collection<{ _id: string }>("meta").updateOne({ _id: "work-of-the-week" }, { $setOnInsert: { listingId: stableId("listing:met-781858"), at: new Date(now) } }, { upsert: true });
+  // Merian's Poivre d'inde plate opens the home page until the team chooses another work
+  const weekly = stableId("listing:cma-132861");
+  const week = await db.collection<{ _id: string }>("meta").updateOne({ _id: "work-of-the-week" }, { $setOnInsert: { listingId: weekly, at: new Date(now) } }, { upsert: true });
+  if (week.upsertedCount) await listings.updateOne({ _id: weekly }, { $set: { isFeatured: true } });
   if (week.upsertedCount) console.log("Set the work of the week.");
   // a week at the top of the home page draws more visits than any other featured work, so the sample numbers say so too
   const pickId = (await db.collection<{ _id: string; listingId: ObjectId }>("meta").findOne({ _id: "work-of-the-week" }))?.listingId;
