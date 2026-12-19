@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { STUDIO_PERMISSIONS } from "../../types/index.js";
+import { COMMENTS_FROM, STUDIO_PERMISSIONS } from "../../types/index.js";
 
 const id = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -11,6 +11,7 @@ export const profileSchema = z
     city: text(60),
     image: z.url("Add a valid image link").nullable().optional(),
     coverImage: z.url("Add a valid image link").nullable().optional(),
+    messagesFrom: z.enum(COMMENTS_FROM, { error: "Choose who can message the studio" }).optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, "Nothing to update");

@@ -36,12 +36,16 @@ async function forStudio(userId: ObjectId, type: string, link: string) {
   const permission = STUDIO_PERMISSION_FOR(type);
   const allowed = new Set((studio.roles ?? []).filter((r) => r.permissions.includes(permission)).map((r) => String(r._id)));
   const people = (studio.members ?? []).filter((m) => studio.ownerId?.equals(m.userId) || (m.roleId && allowed.has(String(m.roleId)))).map((m) => m.userId);
-  return { people, link: link.replace(/^\/dashboard\/seller\//, `/dashboard/studio/${userId}/`).replace(/^\/dashboard\/seller$/, `/dashboard/studio/${userId}`) };
+  const studioLink = link
+    .replace(/^\/messages(?=[?#]|$)/, `/dashboard/studio/${userId}/inbox`)
+    .replace(/^\/dashboard\/seller\//, `/dashboard/studio/${userId}/`)
+    .replace(/^\/dashboard\/seller$/, `/dashboard/studio/${userId}`);
+  return { people, link: studioLink };
 }
 
-async function notify(userId: ObjectId, type: string, message: string, link: string) {
+async function notify(userId: ObjectId, type: string, message: string, link: string, actor?: ObjectId | string) {
   const studio = await forStudio(userId, type, link);
-  if (studio) return notifyMany(studio.people, type, message, studio.link);
+  if (studio) return notifyMany(studio.people.filter((id) => String(id) !== String(actor)), type, message, studio.link);
   const pref = PREF_FOR[type];
   if (pref && (await users().countDocuments({ _id: userId, [`notify.${pref}`]: false }, { limit: 1 }))) return;
   await notifications().insertOne({ userId, type, message, link, read: false, createdAt: new Date() } as NotificationDoc);

@@ -56,6 +56,7 @@ async function profile(req: Request, res: Response) {
       description: studio.businessDescription ?? null,
       city: studio.city ?? null,
       coverImage: studio.coverImage ?? null,
+      messagesFrom: studio.messagesFrom ?? "everyone",
       me: { owner: access.owner, roleName: access.roleName, permissions: access.permissions },
     },
   });
@@ -63,7 +64,7 @@ async function profile(req: Request, res: Response) {
 
 async function updateProfile(req: Request, res: Response) {
   const { studio } = await loadStudio(req, "settings");
-  const { name, description, ...rest } = req.body as { name?: string; description?: string | null; city?: string | null; image?: string | null; coverImage?: string | null };
+  const { name, description, ...rest } = req.body as { name?: string; description?: string | null; city?: string | null; image?: string | null; coverImage?: string | null; messagesFrom?: UserDoc["messagesFrom"] };
   const set: Partial<UserDoc> = { ...rest };
   if (name !== undefined) Object.assign(set, { name, businessName: name });
   if (description !== undefined) set.businessDescription = description;
@@ -149,7 +150,7 @@ async function invite(req: Request, res: Response) {
   if ((studio.members ?? []).some((m) => m.userId.equals(userId))) throw new AppError(409, `${full.name} is already part of ${studio.name}`);
   if ((studio.members ?? []).length >= MAX_MEMBERS) throw new AppError(400, `A studio can have up to ${MAX_MEMBERS} people`);
   if (await studioModel.inviteFor(studio._id, userId)) throw new AppError(409, `${full.name} has already been invited`);
-  if (await blockedBetween(meOf(req), userId)) throw new AppError(403, "You cannot invite this person");
+  if ((await blockedBetween(meOf(req), userId)) || (await blockedBetween(studio._id, userId))) throw new AppError(403, "You cannot invite this person");
   const doc = await studioModel.addInvite(studio._id, userId, roleId, meOf(req));
   await notificationModel.notify(userId, "studio_invite", `${req.user!.name} invited you to join ${studio.name}.`, "/dashboard/invites");
   sendResponse(res, { statusCode: 201, message: `Invitation sent to ${full.name}`, data: { _id: String(doc._id) } });
