@@ -18,6 +18,11 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const PAYMENT_STATUSES = ["unpaid", "paid", "failed", "refunded"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+export const STUDIO_PERMISSIONS = ["works", "orders", "messages", "posts", "shows", "team", "settings"] as const;
+export type StudioPermission = (typeof STUDIO_PERMISSIONS)[number];
+
+export type ActingFor = { personId: string; personName: string; owner: boolean; permissions: StudioPermission[] };
+
 export type AuthUser = {
   id: string;
   name: string;
@@ -26,6 +31,7 @@ export type AuthUser = {
   role: Role;
   sellerStatus: SellerStatus | null;
   createdAt: Date;
+  actingFor?: ActingFor;
 };
 
 export type PersonRef = { id: string; name: string; image: string | null };
@@ -35,8 +41,24 @@ export type CommentsFrom = (typeof COMMENTS_FROM)[number];
 export const NOTIFY_PREFS = ["follows", "comments", "appreciations", "newWorks", "reviews", "messages"] as const;
 export type NotifyPref = (typeof NOTIFY_PREFS)[number];
 
+export type StudioRole = { _id: ObjectId; name: string; permissions: StudioPermission[]; showOnPage: boolean };
+export type StudioMember = { userId: ObjectId; roleId: ObjectId | null; joinedAt: Date };
+
+export type StudioInviteDoc = {
+  _id: ObjectId;
+  studioId: ObjectId;
+  userId: ObjectId;
+  roleId: ObjectId | null;
+  invitedBy: ObjectId;
+  createdAt: Date;
+};
+
 export type UserDoc = {
   _id: ObjectId;
+  kind?: "person" | "studio";
+  ownerId?: ObjectId;
+  members?: StudioMember[];
+  roles?: StudioRole[];
   name: string;
   email: string;
   image?: string | null;
@@ -287,6 +309,7 @@ export type PostDoc = {
   caption: string;
   images: PostImage[];
   postedAs: "self" | "studio";
+  postedBy?: { id: ObjectId; name: string } | null;
   linkedListingId: ObjectId | null;
   linkedListing: { title: string; price: number; image: string; status: string } | null;
   appreciationCount: number;

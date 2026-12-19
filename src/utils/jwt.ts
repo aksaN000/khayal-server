@@ -35,7 +35,7 @@ export async function userFromToken(token: string | undefined | null): Promise<A
 
   const id = toObjectId(userId);
   const user = id ? await getDB().collection<UserDoc>("user").findOne({ _id: id }) : null;
-  if (!user) throw new AuthError(401, "Your account was not found, please log in again");
+  if (!user || user.kind === "studio") throw new AuthError(401, "Your account was not found, please log in again");
   if (user.isBanned) throw new AuthError(403, "Your account has been suspended. Contact support for help");
 
   return {
