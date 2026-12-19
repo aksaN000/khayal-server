@@ -46,6 +46,7 @@ Shows
 
 Profiles, privacy and settings
 - Artist profiles show posts, and for sellers under their own name also works, sold-out editions and reviews. Followers and following lists open from the counts.
+- The dashboard is one place for everything a person does. Everyone has Overview (purchases, spending, saved works, reviews and taste) and Collecting: My purchases (/dashboard/user/orders), Wishlist and My reviews. Artists who sell under their own name also collect, so they have the same, plus Your works (My works, Add a work, Shows) and Business: Business overview (/dashboard/seller/business: sales, earnings, views and reviews over time) and Sales (orders to ship). Their Overview also shows their shop in brief.
 - Dashboard > Settings has: hidden profile (nobody can see or follow you, and you cannot follow anyone; studios with an open shop stay visible), show or hide who follows you and who you follow, show or hide your city, who can comment on your posts and who can message you (each: everyone, people you follow, or no one), personalised suggestions, blocking, notification choices, change password, sign out of other devices, download your data, and theme.
 - Blocked people cannot see your profile or posts, follow you or comment, and you stop seeing theirs.
 - There are 14 calm colour themes: choose one from Theme at the bottom of every page, in the phone menu, or in Settings > Appearance (also under Theme in the account menu).

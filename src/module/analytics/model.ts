@@ -368,7 +368,8 @@ async function badges(role: string, userId: ObjectId) {
       db.collection("orders").countDocuments({ sellerId: userId, status: "confirmed" }),
       db.collection("orders").countDocuments({ sellerId: userId, ...OPEN_PROBLEM, "problem.artistReply": null }),
     ]);
-    return { "/dashboard/seller/listings": rejected, "/dashboard/seller/sales": toShip + problems };
+    const toConfirm = await db.collection("orders").countDocuments({ buyerId: userId, status: "shipped" });
+    return { "/dashboard/seller/listings": rejected, "/dashboard/seller/sales": toShip + problems, "/dashboard/user/orders": toConfirm };
   }
   const toConfirm = await db.collection("orders").countDocuments({ buyerId: userId, status: "shipped" });
   return { "/dashboard/user/orders": toConfirm };
