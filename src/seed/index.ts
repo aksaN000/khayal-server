@@ -88,6 +88,7 @@ async function seed() {
   const listings = db.collection<ListingDoc>("listings");
 
   const studioDocs = new Map<string, { studio: SeedStudio; id: ObjectId; image: string | null }>();
+  const personalShops: { studioId: ObjectId; ownerId: ObjectId; category: string; works: number }[] = [];
   for (const studio of SEED_STUDIOS) {
     const stableStudioId = stableId(`studio:${studio.key}`);
     const firstWork = catalog.find((work) => studio.categories.includes(work.category));
@@ -130,8 +131,9 @@ async function seed() {
     const ownerId = demoOwner?._id ?? stableId(`owner:${studio.key}`);
     const ownerFields = {
       kind: "person" as const,
-      role: "user" as const,
-      sellerStatus: null,
+      role: studio.ownerSells ? ("seller" as const) : ("user" as const),
+      sellerStatus: studio.ownerSells ? ("approved" as const) : null,
+      businessDescription: studio.ownerSells?.statement ?? null,
       artistVerified: true,
       makesArt: true,
       bio: studio.ownerBio ?? null,
@@ -140,7 +142,7 @@ async function seed() {
       updatedAt: new Date(now),
     };
     if (demoOwner) {
-      await users.updateOne({ _id: ownerId }, { $set: ownerFields, $unset: { businessName: "", businessDescription: "", coverImage: "" } });
+      await users.updateOne({ _id: ownerId }, { $set: ownerFields, $unset: { businessName: "", coverImage: "" } });
     } else {
       await users.updateOne(
         { _id: ownerId },
@@ -151,7 +153,9 @@ async function seed() {
     const roles = [
       { _id: stableId(`role:${studio.key}:manager`), name: "Manager", permissions: ["works", "orders", "messages", "posts", "shows", "team", "settings"] as StudioPermission[], showOnPage: true },
       { _id: stableId(`role:${studio.key}:artist`), name: "Artist", permissions: ["posts", "messages"] as StudioPermission[], showOnPage: true },
+      ...(studio.roles ?? []).map((role) => ({ _id: stableId(`role:${studio.key}:${role.key}`), name: role.name, permissions: role.permissions as StudioPermission[], showOnPage: role.showOnPage })),
     ];
+    if (studio.ownerSells) personalShops.push({ studioId: stableStudioId, ownerId, ...studio.ownerSells });
     const members = [{ userId: ownerId, roleId: null as ObjectId | null, joinedAt: new Date(now - 120 * DAY) }];
     await users.updateOne(
       { _id: stableStudioId },
@@ -266,6 +270,15 @@ async function seed() {
   }
 
   const removed = await listings.deleteMany({ seed: true, _id: { $nin: keep } });
+  for (const shop of personalShops) {
+    const owner = await users.findOne({ _id: shop.ownerId }, { projection: { name: 1, image: 1, city: 1 } });
+    const works = await listings.find({ sellerId: shop.studioId, "category.slug": shop.category, status: "approved" }, { projection: { _id: 1 } }).sort({ _id: 1 }).limit(shop.works).toArray();
+    if (!owner || !works.length) continue;
+    await listings.updateMany(
+      { _id: { $in: works.map((work) => work._id) } },
+      { $set: { sellerId: owner._id, seller: { id: owner._id, name: owner.name, image: owner.image ?? null, businessName: null, city: owner.city ?? null, suspended: false } } },
+    );
+  }
   const demoExplorer = await users.findOne({ email: "demo.user@khayal.art" });
   if (demoExplorer) {
     const taste: [string, number][] = [["botanical", 3], ["calligraphy", 2], ["landscapes", 2], ["textile-art", 1]];

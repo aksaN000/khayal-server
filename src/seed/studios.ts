@@ -8,13 +8,17 @@ export type SeedStudio = {
   bio: string;
   ownerBio?: string;
   categories: string[];
-  team?: { email: string; role: "manager" | "artist"; days: number }[];
+  team?: { email: string; role: string; days: number }[];
+  roles?: { key: string; name: string; permissions: ("works" | "orders" | "messages" | "posts" | "shows" | "team" | "settings")[]; showOnPage: boolean }[];
+  ownerSells?: { statement: string; category: string; works: number };
 };
 
 export const SEED_STUDIOS: SeedStudio[] = [
   {
     key: "nodi",
     name: "Nodi Print Studio",
+    roles: [{ key: "printmaker", name: "Printmaker", permissions: ["works", "orders"], showOnPage: true }],
+    team: [{ email: "demo.nadia@khayal.art", role: "printmaker", days: 150 }],
     ownerName: "Rumana Akhter",
     ownerBio: "I trained as a printmaker at the Faculty of Fine Art in Dhaka and started Nodi in a rented room near the river. I still check every proof myself before it is signed.",
     businessName: "Nodi Print Studio",
@@ -51,6 +55,11 @@ export const SEED_STUDIOS: SeedStudio[] = [
     bio: "Calligraphy, pattern and drawing. We print the quiet arts of the page, from Persian verse to pencil studies.",
     ownerBio: "I learned calligraphy from my grandfather in Rajshahi and still practise every morning before the studio opens. Reed pens, black ink and a great deal of spoiled paper.",
     categories: ["calligraphy", "pattern-and-tiles", "drawing-and-sketch"],
+    ownerSells: {
+      statement: "My own calligraphy, apart from the family studio: small editions of verses I write in the mornings, each one signed and numbered by hand.",
+      category: "calligraphy",
+      works: 4,
+    },
     team: [
       { email: "tanvir.artist@sample.khayal.art", role: "artist", days: 30 },
       { email: "sumaiya.artist@sample.khayal.art", role: "artist", days: 24 },
