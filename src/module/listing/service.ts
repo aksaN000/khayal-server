@@ -1,4 +1,7 @@
 import type { ObjectId } from "mongodb";
+import type { UserDoc } from "../../types/index.js";
+import { toObjectId } from "../../utils/objectId.js";
+import { listingModel } from "./model.js";
 import { AppError } from "../../utils/AppError.js";
 import { slugify } from "../../utils/slugify.js";
 import { categoryModel } from "../category/model.js";
@@ -44,4 +47,49 @@ export async function resolveCategory(input: { categoryId?: ObjectId | null; new
     updatedAt: now,
   });
   return { categoryId: created._id, category: { name, slug }, categoryPending: true };
+}
+
+export type CustomPiece = {
+  title: string;
+  description: string;
+  price: number;
+  deliveryFee: number;
+  images: { url: string; thumb: string }[];
+  medium: string;
+  widthCm: number;
+  heightCm: number;
+  framed: boolean;
+  categoryId: string;
+};
+
+// A finished custom piece, offered to the one person it was made for. It is never listed or reviewed publicly:
+// only that person and the artist's side can open it, and it is collected through the normal checkout.
+export async function createCustomPiece(seller: UserDoc, buyerId: ObjectId, conversationId: ObjectId, piece: CustomPiece, maker: { id: ObjectId; name: string } | null) {
+  const category = await resolveCategory({ categoryId: toObjectId(piece.categoryId) }, seller._id, piece.images[0].thumb);
+  const now = new Date();
+  return listingModel.insert({
+    ...piece,
+    ...category,
+    description: piece.description || `Made for one person, after a conversation on Khayal. ${piece.medium}, ${piece.widthCm} x ${piece.heightCm} cm.`,
+    sellerId: seller._id,
+    seller: { id: seller._id, name: seller.businessName ?? seller.name, image: seller.image ?? null, businessName: seller.businessName ?? null, city: seller.city ?? null },
+    condition: "new",
+    location: seller.city ?? "Dhaka",
+    kind: "original",
+    year: now.getFullYear(),
+    depthCm: null,
+    editionSize: null,
+    original: null,
+    credit: maker ? { userId: maker.id, name: maker.name } : null,
+    status: "reserved",
+    customFor: buyerId,
+    conversationId,
+    isFeatured: false,
+    views: 0,
+    rejectionReason: null,
+    stock: 1,
+    holds: [],
+    createdAt: now,
+    updatedAt: now,
+  });
 }

@@ -10,6 +10,7 @@ let studioId;
 let listingId;
 let showId;
 let orderId;
+let customId;
 
 try {
   for (const e of Object.values(E)) await account(e);
@@ -22,11 +23,33 @@ try {
 
   // commissions
   await db.collection("user").updateOne({ _id: id.artist }, { $set: { makesArt: true, messagesFrom: "following" } });
-  check("an artist opens commissions from their profile", (await call("PATCH", "/users/me", T.artist, { commissions: { open: true, note: "Small watercolours, up to A3" } })).status === 200);
+  check("an artist without a shop cannot take custom pieces", (await call("PATCH", "/users/me", T.artist, { commissions: { open: true, note: "x" } })).status === 400);
+  await db.collection("user").updateOne({ _id: id.artist }, { $set: { role: "seller", sellerStatus: "approved", artistVerified: true } });
+  check("an artist with a shop opens custom pieces from their profile", (await call("PATCH", "/users/me", T.artist, { commissions: { open: true, note: "Small watercolours, up to A3" } })).status === 200);
   check("the profile says so, with the note", (await call("GET", `/users/${id.artist}/public`)).body.data.commissions?.note === "Small watercolours, up to A3");
   check("a stranger's ordinary message is still refused", (await call("POST", `/messages/with/${id.artist}`, T.fan, { text: "Hello", clientId: cid() })).status === 403);
   const request = await call("POST", `/messages/with/${id.artist}`, T.fan, { text: "Commission request\nWhat I would like: our house in the rain", clientId: cid(), commission: true });
-  check("but a commission request gets through", request.status === 201, JSON.stringify(request.body));
+  check("but a request for a custom piece gets through", request.status === 201, JSON.stringify(request.body));
+
+  // the finished piece is offered in the conversation, only for that person
+  const conv = request.body.data.conversationId;
+  const category = await db.collection("categories").findOne({ isActive: true });
+  const piece = { title: `Our house in the rain ${tag}`, price: 7000, images: [{ url: "https://i.ibb.co/x/p.jpg", thumb: "https://i.ibb.co/x/p-t.jpg" }], medium: "Watercolour on cotton paper", widthCm: 30, heightCm: 40, categoryId: String(category._id), clientId: cid() };
+  check("the person who asked cannot offer a piece", (await call("POST", `/messages/${conv}/offer`, T.fan, piece)).status === 403);
+  const offer = await call("POST", `/messages/${conv}/offer`, T.artist, piece);
+  check("the artist offers the finished piece in the chat", offer.status === 201 && offer.body.data.message.work?.title === piece.title, JSON.stringify(offer.body).slice(0, 200));
+  customId = offer.body.data.listingId;
+  const doc = await db.collection("listings").findOne({ _id: new ObjectId(customId) });
+  check("it is reserved for that person", doc.status === "reserved" && doc.customFor.equals(id.fan));
+  check("nobody else can open it", (await call("GET", `/listings/${customId}`)).status === 404 && (await call("GET", `/listings/${customId}`, T.owner)).status === 404);
+  const seen = await call("GET", `/listings/${customId}`, T.fan);
+  check("the person it was made for can, and is told it is theirs", seen.status === 200 && seen.body.data.madeFor?.you === true);
+  check("it never appears in the collection", !(await call("GET", `/listings?search=${encodeURIComponent(piece.title)}`)).body.data.items.some((w) => w._id === customId));
+  const address = { name: "Test Buyer", phone: "01712345678", address: "House 12, Road 5, Dhanmondi", city: "Dhaka" };
+  check("someone else cannot buy it", (await call("POST", "/orders/checkout", T.owner, { listingId: customId, method: "stripe", shippingAddress: address })).status === 404);
+  const pay = await call("POST", "/orders/checkout", T.fan, { listingId: customId, method: "stripe", shippingAddress: address });
+  check("the person it was made for collects it through checkout", pay.status === 201 && pay.body.data.url?.startsWith("https://checkout.stripe.com"), JSON.stringify(pay.body).slice(0, 200));
+  if (pay.body.data?.orderId) await call("POST", `/orders/${pay.body.data.orderId}/abandon`, T.fan);
   await call("PATCH", "/users/me", T.artist, { commissions: { open: false, note: "" } });
   check("closed again, the profile no longer shows it", (await call("GET", `/users/${id.artist}/public`)).body.data.commissions === null);
   await db.collection("conversations").deleteMany({ "participants.userId": id.fan });
@@ -75,6 +98,11 @@ try {
   check("no crash", false, error.stack);
 } finally {
   if (orderId) await db.collection("orders").deleteOne({ _id: orderId });
+  if (customId) {
+    await db.collection("orders").deleteMany({ listingId: new ObjectId(customId) });
+    await db.collection("payments").deleteMany({ listingId: new ObjectId(customId) });
+    await db.collection("listings").deleteOne({ _id: new ObjectId(customId) });
+  }
   if (showId) await db.collection("shows").deleteOne({ _id: showId });
   if (listingId) await db.collection("listings").deleteOne({ _id: listingId });
   if (studioId) await db.collection("user").deleteOne({ _id: studioId });

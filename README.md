@@ -66,6 +66,8 @@ Two server-to-server calls use shared secrets, never user tokens:
 
 **More on messages.** Edits, reactions and unsends set `updatedAt`, and `GET /messages/:id?after=<seq>&since=<time>` returns new messages plus older ones that changed, so every open thread stays current. Photos are only accepted from Khayal's own uploads. Pin, mute and archive are stored per participant; muted conversations do not count toward the header badge, and a new message brings an archived one back. Read receipts are shown only when both sides allow them.
 
+**Custom pieces.** Artists with a shop can be open for custom pieces. A request (`commission: true` on the first message) gets past "Who can message me". The finished piece is offered from the conversation (`POST /messages/:id/offer`), which creates a work with status `reserved` and `customFor` set: public lists only ever show approved works, sold lists skip anything with `customFor`, and only that person and the seller's side can open it. Checkout accepts it only from that person; a cancelled order puts it back to `reserved`.
+
 **Demo accounts.** The three demo accounts are shared by every visitor. Seeding saves a snapshot of everything they and their studios can change (`demoSnapshots`). Each night the daily job restores profiles, settings, studio teams and roles, the works of the shops they run, posts, comments, appreciations and follows, and removes anything visitors added, using the same helpers as the app so counts stay right. Demo accounts cannot be invited into studios, and real people cannot write to inboxes a demo account reads.
 
 **Discover.** Posts are scored by appreciations and comments with a time decay. For signed-in people the score is then lifted by a taste profile:

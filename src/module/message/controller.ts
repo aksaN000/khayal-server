@@ -3,7 +3,7 @@ import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { type ConversationDoc, EDIT_MINUTES, type ListingDoc, type MessageDoc, type MessageWork, UNSEND_MINUTES, type UserDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
-import { makesArt, personCard } from "../../utils/artist.js";
+import { hasShop, personCard } from "../../utils/artist.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { demoCan, isDemo, isSample } from "../../utils/demo.js";
 import { accessOf, can } from "../../utils/studio.js";
@@ -15,6 +15,7 @@ import { notificationModel } from "../notification/model.js";
 import { studioModel } from "../studio/model.js";
 import { userModel } from "../user/model.js";
 import { messageModel } from "./model.js";
+import { createCustomPiece } from "../listing/service.js";
 import { pageQuery } from "./validation.js";
 
 const PAGE = 40;
@@ -43,7 +44,7 @@ async function reason(actor: Actor, other: UserDoc | null, conversation: Convers
   if (other.hidden) return "This person could not be found";
   if (work?.sellerId.equals(other._id)) return null;
   // an artist open for commissions takes requests even from people they do not follow
-  if (commission && other.commissions?.open && makesArt(other)) return null;
+  if (commission && other.commissions?.open && hasShop(other)) return null;
   const rule = other.messagesFrom ?? "everyone";
   if (rule === "nobody") return "This person is not taking new messages. You can still ask about one of their works from its page.";
   if (rule === "following" && !(await userModel.isFollowing(other._id, me._id))) return "Only people they follow can message them. You can still ask about one of their works from its page.";
@@ -238,6 +239,27 @@ async function reply(req: Request, res: Response) {
   sendResponse(res, { statusCode: 201, message: "Sent", data: view(message, me._id, actor.person._id) });
 }
 
+async function offerPiece(req: Request, res: Response) {
+  const actor = await loadMe(req);
+  const { me } = actor;
+  const conversation = await memberConversation(req, me._id);
+  const other = await userModel.findById(otherOf(conversation, me._id).userId);
+  const why = await reason(actor, other, conversation, null);
+  if (why || !other) throw new AppError(403, why ?? "This person could not be found");
+  const sells = me.kind === "studio" ? Boolean(req.user!.actingFor?.permissions.includes("works")) : me.role === "seller" && me.sellerStatus === "approved";
+  if (!sells) throw new AppError(403, me.kind === "studio" ? "Your role does not cover the studio's works" : "Open a shop first, so the piece can be paid for on Khayal");
+  if (other.kind === "studio") throw new AppError(400, "Custom pieces are made for a person");
+  rateLimit(`offer:${actor.person._id}`, 10, 60 * 60 * 1000, "You have offered many pieces. Please try again later.");
+  const { clientId, ...piece } = req.body;
+  const listing = await createCustomPiece(me, other._id, conversation._id, piece, actor.sentBy);
+  const work = { _id: listing._id, title: listing.title, image: listing.images[0].thumb ?? listing.images[0].url, sellerId: me._id };
+  const first = other.name.split(" ")[0];
+  const message = await messageModel.send(conversation._id, me._id, clientId, `I made this for you, ${first}. It is kept for you alone; you can collect it from here.`, work, actor.sentBy);
+  await ping(conversation._id, other._id, me._id, "message");
+  await notificationModel.notify(other._id, "custom_piece", `${me.name} finished a piece for you: "${listing.title}".`, `/listings/${listing._id}`);
+  sendResponse(res, { statusCode: 201, message: `Offered to ${first}`, data: { listingId: String(listing._id), message: view(message, me._id, actor.person._id) } });
+}
+
 async function ownMessage(req: Request) {
   const actor = await loadMe(req);
   const conversation = await memberConversation(req, actor.me._id);
@@ -288,4 +310,4 @@ async function setConversation(req: Request, res: Response) {
   sendResponse(res, { message: req.body.archived ? "Archived" : req.body.archived === false ? "Back in your inbox" : "Saved", data: req.body });
 }
 
-export const messageController = { inbox, unread, withPerson, start, thread, reply, editMessage, unsendMessage, reactMessage, typing, setConversation };
+export const messageController = { inbox, unread, withPerson, start, thread, reply, editMessage, unsendMessage, reactMessage, typing, setConversation, offerPiece };

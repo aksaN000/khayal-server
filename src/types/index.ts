@@ -9,7 +9,8 @@ export type SellerStatus = (typeof SELLER_STATUSES)[number];
 export const CONDITIONS = ["new", "like-new", "used", "refurbished"] as const;
 export type Condition = (typeof CONDITIONS)[number];
 
-export const LISTING_STATUSES = ["pending", "approved", "rejected", "sold", "active"] as const;
+// reserved: a custom piece offered to one person, never listed publicly
+export const LISTING_STATUSES = ["pending", "approved", "rejected", "sold", "active", "reserved"] as const;
 export type ListingStatus = (typeof LISTING_STATUSES)[number];
 
 export const ORDER_STATUSES = ["pending", "confirmed", "shipped", "delivered", "cancelled", "refunded"] as const;
@@ -179,6 +180,9 @@ export type ListingDoc = {
   updatedAt: Date;
   // who made a studio's work: one of its people (with their account) or someone not on Khayal
   credit?: { userId: ObjectId | null; name: string } | null;
+  // a custom piece: made for this one person, offered in a conversation
+  customFor?: ObjectId | null;
+  conversationId?: ObjectId | null;
 };
 
 export const APPLICATION_STATUSES = ["pending", "approved", "rejected"] as const;

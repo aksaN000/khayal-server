@@ -16,7 +16,7 @@ import { resolveCategory } from "./service.js";
 import { type ListQuery, listQuerySchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
 import { getDB } from "../../config/db.js";
-import { accessOf } from "../../utils/studio.js";
+import { accessOf, can } from "../../utils/studio.js";
 
 const CONTENT_FIELDS = [
   "title",
@@ -84,7 +84,7 @@ async function getListings(req: Request, res: Response) {
   const query = listQuerySchema.parse(req.query);
   const status =
     query.status === "sold" ? "sold" : query.includeSold === "true" ? { $in: ["approved", "sold"] as ListingDoc["status"][] } : "approved";
-  await paginate(res, query, { status, "seller.suspended": { $ne: true } } as Filter<ListingDoc>, "Listings retrieved");
+  await paginate(res, query, { status, "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>, "Listings retrieved");
 }
 
 async function getMyListings(req: Request, res: Response) {
@@ -117,18 +117,31 @@ async function getCredits(_req: Request, res: Response) {
   sendResponse(res, { message: "Image credits retrieved", data });
 }
 
+// Someone on the seller's side: the artist, or a studio member whose role covers works.
+async function sellsFor(req: Request, sellerId: ObjectId) {
+  if (!req.user) return false;
+  const studio = await getDB().collection<UserDoc>("user").findOne({ _id: sellerId, kind: "studio" });
+  return Boolean(studio && can(accessOf(studio, req.user.actingFor?.personId ?? req.user.id), "works"));
+}
+
 async function getListing(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid listing id");
   const listing = await listingModel.findById(id);
   if (!listing) throw new AppError(404, "This work could not be found");
 
-  const isOwner = req.user?.id === String(listing.sellerId);
+  const isOwner = req.user?.id === String(listing.sellerId) || (await sellsFor(req, listing.sellerId));
   const isAdmin = req.user?.role === "admin";
-  const isPublic = ["approved", "sold"].includes(listing.status) && !listing.seller.suspended;
-  if (!isPublic && !isOwner && !isAdmin) throw new AppError(404, "This work could not be found");
+  const madeForYou = Boolean(listing.customFor && req.user && listing.customFor.equals(req.user.id));
+  // a custom piece is only ever seen by the person it was made for and the artist's side
+  const isPublic = ["approved", "sold"].includes(listing.status) && !listing.seller.suspended && !listing.customFor;
+  if (!isPublic && !isOwner && !isAdmin && !madeForYou) throw new AppError(404, "This work could not be found");
+  const madeFor = listing.customFor ? await getDB().collection<UserDoc>("user").findOne({ _id: listing.customFor }, { projection: { name: 1 } }) : null;
 
-  sendResponse(res, { message: "Listing retrieved", data: { ...listing, sampleOnly: await sampleOnly(listing.sellerId) } });
+  sendResponse(res, {
+    message: "Listing retrieved",
+    data: { ...listing, sampleOnly: await sampleOnly(listing.sellerId), madeFor: madeFor ? { _id: String(madeFor._id), name: madeFor.name, you: madeForYou } : null },
+  });
 }
 
 async function recordView(req: Request, res: Response) {
@@ -199,6 +212,7 @@ async function updateListing(req: Request, res: Response) {
   const listing = await listingModel.findById(id);
   if (!listing || String(listing.sellerId) !== req.user!.id) throw new AppError(404, "This work could not be found");
   if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "A fully collected edition cannot be edited" : "A collected work cannot be edited");
+  const reserved = listing.status === "reserved";
   if (await listingModel.hasActiveHold(id)) throw new AppError(409, "A buyer is paying for this work right now. Try again in a few minutes.");
 
   const { newCategory, categoryId, ...fields } = req.body;
@@ -222,7 +236,8 @@ async function updateListing(req: Request, res: Response) {
 
   const contentChanged = CONTENT_FIELDS.some((field) => field in req.body);
   let message = "Your changes were saved";
-  if (contentChanged && listing.status !== "pending") {
+  // a custom piece stays reserved for its person; it is never listed, so it needs no review
+  if (contentChanged && listing.status !== "pending" && !reserved) {
     changes.status = "pending";
     changes.isFeatured = false;
     changes.rejectionReason = null;

@@ -30,6 +30,8 @@ export async function startCheckout(user: AuthUser, input: { listingId: string; 
   if (listing.status === "sold") throw new AppError(409, listing.kind === "print" ? "Every print in this edition has been collected" : "This work has already found a home");
   if (listing.seller.suspended) throw new AppError(409, "This studio is paused, so the work cannot be bought right now");
   if (listing.sellerId.equals(buyerId)) throw new AppError(400, "You cannot buy your own work");
+  if (listing.customFor && !listing.customFor.equals(buyerId)) throw new AppError(404, "This work could not be found");
+  if (listing.status === "reserved" && !listing.customFor) throw new AppError(404, "This work could not be found");
   const studio = await getDB().collection<UserDoc>("user").findOne({ _id: listing.sellerId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
   if (studio && accessOf(studio, buyerId)) throw new AppError(400, "This work belongs to a studio you are part of");
   if (await sampleOnly(listing.sellerId)) throw new AppError(403, SAMPLE_ONLY_MESSAGE);

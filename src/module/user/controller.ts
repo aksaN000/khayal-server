@@ -34,6 +34,8 @@ async function updateMe(req: Request, res: Response) {
   delete changes.businessName;
   if (changes.businessName === "") changes.businessName = null;
   if (!makesArt({ ...current, makesArt: changes.makesArt ?? current.makesArt })) for (const field of ARTIST_ONLY) delete changes[field];
+  // a custom piece is paid through the artist's shop, so only shop owners can take requests
+  if (changes.commissions?.open && !hasShop(current)) throw new AppError(400, "Open a shop first: custom pieces are paid through your shop");
   const user = await userModel.updateById(id, changes);
   if (!user) throw new AppError(404, "Your account was not found");
   if (user.role === "seller") await userModel.syncSellerSnapshot(user);
@@ -217,7 +219,7 @@ async function getPublicProfile(req: Request, res: Response) {
       studios,
       businessName: shop ? (user.businessName ?? null) : null,
       portfolioUrl: artist ? (user.portfolioUrl ?? null) : null,
-      commissions: artist && user.commissions?.open ? user.commissions : null,
+      commissions: shop && user.commissions?.open ? user.commissions : null,
       credits: await creditedWorks(id),
       followerCount: user.followerCount ?? 0,
       followingCount: user.followingCount ?? 0,

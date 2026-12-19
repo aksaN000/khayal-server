@@ -53,7 +53,7 @@ const activeHolds = (now: Date) => ({ $size: { $filter: { input: { $ifNull: ["$h
 async function claimListing(listingId: ObjectId, orderId: ObjectId, until: Date, now: Date) {
   await listings().updateOne({ _id: listingId }, { $pull: { holds: { until: { $lte: now } } } });
   return listings().findOneAndUpdate(
-    { _id: listingId, status: "approved", "seller.suspended": { $ne: true }, stock: { $gt: 0 }, $expr: { $lt: [activeHolds(now), "$stock"] } },
+    { _id: listingId, status: { $in: ["approved", "reserved"] }, "seller.suspended": { $ne: true }, stock: { $gt: 0 }, $expr: { $lt: [activeHolds(now), "$stock"] } },
     { $push: { holds: { orderId, until } } },
     { returnDocument: "after" },
   );
@@ -67,7 +67,7 @@ function markListingSold(listingId: ObjectId, orderId: ObjectId, now: Date) {
   const held = { holds: { $elemMatch: { orderId } } };
   const free = { $expr: { $lt: [activeHolds(now), "$stock"] } };
   return listings().findOneAndUpdate(
-    { _id: listingId, status: "approved", stock: { $gt: 0 }, $or: [held, free] },
+    { _id: listingId, status: { $in: ["approved", "reserved"] }, stock: { $gt: 0 }, $or: [held, free] },
     [
       {
         $set: {
@@ -83,9 +83,10 @@ function markListingSold(listingId: ObjectId, orderId: ObjectId, now: Date) {
 }
 
 function relistListing(listingId: ObjectId) {
-  return listings().updateOne({ _id: listingId, status: { $in: ["approved", "sold"] } }, [
+  return listings().updateOne({ _id: listingId, status: { $in: ["approved", "sold", "reserved"] } }, [
     { $set: { stock: { $add: [{ $ifNull: ["$stock", 0] }, 1] }, updatedAt: new Date() } },
-    { $set: { status: "approved" } },
+    // a custom piece goes back to waiting for its person, never to the public
+    { $set: { status: { $cond: [{ $gt: ["$customFor", null] }, "reserved", "approved"] } } },
   ]);
 }
 
