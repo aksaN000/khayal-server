@@ -1,10 +1,14 @@
 # Khayal API
 
-[![Integration tests](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml/badge.svg)](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml)
+[![CI](https://github.com/aksaN000/khayal-server/actions/workflows/ci.yml/badge.svg)](https://github.com/aksaN000/khayal-server/actions/workflows/ci.yml) [![Integration tests](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml/badge.svg)](https://github.com/aksaN000/khayal-server/actions/workflows/integration.yml)
 
 The REST API behind [Khayal](https://khayal-art.vercel.app), a home for Bangladeshi artists: profiles, posts, follows, private messages, online shows, numbered editions and orders, and Rubai, an AI guide to the site.
 
-Live: https://khayal-art-api.vercel.app · Site repository: [khayal-client](https://github.com/aksaN000/khayal-client)
+**Live site:** https://khayal-art.vercel.app
+
+**Live API:** https://khayal-art-api.vercel.app
+
+**Site repository:** https://github.com/aksaN000/khayal-client
 
 ## Stack
 
