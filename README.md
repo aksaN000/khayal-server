@@ -135,3 +135,9 @@ GitHub Actions typechecks every push, and the **Integration tests** workflow run
 ## Deploying
 
 Pushing does not deploy. Run `vercel --prod --yes` in this folder. The project runs in Mumbai (`bom1`), next to the Atlas cluster, and `vercel.json` schedules `/maintenance/daily` at 20:00 UTC (2 am in Dhaka). Production data is created from a local checkout with `DB_NAME=khayal npm run seed` and `DB_NAME=khayal npm run embed`.
+
+## License
+
+Copyright (c) 2026 Aksan Gony Alif. All rights reserved.
+
+The source code is public so it can be read and reviewed. Copying, modifying, redistributing or running it, in whole or in part, needs written permission.
