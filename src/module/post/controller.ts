@@ -4,7 +4,7 @@ import type { ListingDoc, PostDoc } from "../../types/index.js";
 import { AppError } from "../../utils/AppError.js";
 import { blockedBetween, blockSet } from "../../utils/privacy.js";
 import { toObjectId } from "../../utils/objectId.js";
-import { rateLimit } from "../../utils/rateLimit.js";
+import { firstLook, rateLimit } from "../../utils/rateLimit.js";
 import { sendResponse } from "../../utils/sendResponse.js";
 import { followModel } from "../follow/model.js";
 import { authorSnapshot, postModel } from "./model.js";
@@ -141,7 +141,8 @@ async function getPost(req: Request, res: Response) {
   const canSeeHidden = req.user && (req.user.role === "admin" || post?.authorId.equals(req.user.id));
   if (!post || ((post.isHidden || post.authorBanned || post.authorHidden) && !canSeeHidden)) throw new AppError(404, "This post could not be found");
   if (req.user && (await blockedBetween(toObjectId(req.user.id)!, post.authorId))) throw new AppError(404, "This post could not be found");
-  if (!req.user || !post.authorId.equals(req.user.id)) {
+  // one view per reader per half hour, the same rule as works, so reloading does not inflate the count
+  if ((!req.user || !post.authorId.equals(req.user.id)) && firstLook(`post-view:${req.user?.id ?? req.ip}:${String(id)}`)) {
     await postModel.addView(id);
     post.views = (post.views ?? 0) + 1;
   }
