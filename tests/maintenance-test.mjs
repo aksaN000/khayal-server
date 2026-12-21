@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { call, check, db, mongo, summary, token } from "./helpers.mjs";
@@ -46,6 +47,13 @@ try {
   const sampleCount = await db.collection("messages").countDocuments({ conversationId: sample._id, seed: true });
   check("sample conversation back to its last sample message", restored.lastSeq === sampleCount && /no hurry/.test(restored.lastMessage.text), `${restored.lastSeq} vs ${sampleCount}`);
   check("demo explorer has the sample unread again", (await call("GET", "/messages/unread", demo)).body.data.count >= 1);
+  const linkedNotes = await db.collection("notifications").find({ link: /[?&]c=[a-f\d]{24}/ }).toArray();
+  const missing = [];
+  for (const note of linkedNotes) {
+    const id = note.link.match(/c=([a-f\d]{24})/)[1];
+    if (!(await db.collection("conversations").countDocuments({ _id: ObjectId.createFromHexString(id) }))) missing.push(id);
+  }
+  check("no message notes left pointing at removed chats", missing.length === 0, missing.join(","));
 } finally {
   await mongo.close();
   spawnSync("npm", ["run", "seed"], { cwd: new URL("..", import.meta.url), shell: true, stdio: "ignore" });

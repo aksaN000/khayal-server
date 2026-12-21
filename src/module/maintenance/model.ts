@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import { DEMO_EMAILS } from "../../utils/demo.js";
 
@@ -103,7 +104,19 @@ async function resetDemoConversations() {
     );
     reset++;
   }
+  await dropDeadMessageNotes();
   return reset;
+}
+
+// a visitor's chat is gone after the reset, so its "wrote to you" notes would open "conversation not found"
+async function dropDeadMessageNotes() {
+  const db = getDB();
+  const notes = await db.collection("notifications").find({ link: /[?&]c=[a-f\d]{24}/ }, { projection: { link: 1 } }).toArray();
+  const linked = [...new Set(notes.map((note) => String(note.link).match(/c=([a-f\d]{24})/)![1]))];
+  const existing = new Set((await db.collection("conversations").distinct("_id", { _id: { $in: linked.map((id) => ObjectId.createFromHexString(id)) } })).map(String));
+  const dead = notes.filter((note) => !existing.has(String(note.link).match(/c=([a-f\d]{24})/)![1])).map((note) => note._id);
+  if (dead.length) await db.collection("notifications").deleteMany({ _id: { $in: dead } });
+  return dead.length;
 }
 
 export const maintenanceModel = { shiftSampleDates, resetDemoConversations };
