@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
 import type { AppreciationDoc, ListingDoc, PostDoc, TargetType } from "../../types/index.js";
+import { excerpt } from "../../utils/excerpt.js";
 
 const appreciations = () => getDB().collection<AppreciationDoc>("appreciations");
 const posts = () => getDB().collection<PostDoc>("posts");
@@ -12,7 +13,7 @@ export async function targetInfo(targetType: TargetType, id: ObjectId): Promise<
   if (targetType === "post") {
     const post = await posts().findOne({ _id: id, isHidden: { $ne: true }, authorBanned: { $ne: true } }, { projection: { authorId: 1, caption: 1, postedAs: 1, images: { $slice: 1 } } });
     if (!post) return null;
-    return { ownerId: post.authorId, title: post.caption.slice(0, 60), link: `/posts/${String(id)}`, image: post.images[0]?.thumb ?? post.images[0]?.url ?? null, text: post.caption, postedAs: post.postedAs };
+    return { ownerId: post.authorId, title: excerpt(post.caption), link: `/posts/${String(id)}`, image: post.images[0]?.thumb ?? post.images[0]?.url ?? null, text: post.caption, postedAs: post.postedAs };
   }
   const work = await listings().findOne({ _id: id, status: { $in: ["approved", "sold"] }, customFor: null, "seller.suspended": { $ne: true } }, { projection: { sellerId: 1, title: 1, images: { $slice: 1 } } });
   if (!work) return null;

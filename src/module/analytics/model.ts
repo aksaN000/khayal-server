@@ -268,12 +268,13 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
   const live = listingStatus.find((row) => row.status === "approved")?.n ?? 0;
   const checklist = [
     { key: "image", label: "Add a profile photo", done: Boolean(user?.image), href: "/dashboard/seller/profile" },
-    { key: "cover", label: "Add a studio cover image", done: Boolean(user?.coverImage), href: "/dashboard/seller/profile" },
+    { key: "cover", label: "Add a cover image for your page", done: Boolean(user?.coverImage), href: "/dashboard/seller/profile" },
     { key: "bio", label: "Write a short artist statement", done: Boolean(user?.bio || user?.businessDescription), href: "/dashboard/seller/profile" },
     { key: "city", label: "Say which city you work in", done: Boolean(user?.city), href: "/dashboard/seller/profile" },
     { key: "phone", label: "Add a phone number for couriers", done: Boolean(user?.phone), href: "/dashboard/seller/profile" },
     { key: "works", label: "Have at least 3 live works", done: live >= 3, href: "/dashboard/seller/listings/create" },
-  ];
+    // a studio ships through its members, and its settings page has no phone of its own
+  ].filter((step) => !(user?.kind === "studio" && step.key === "phone"));
   const reviewCount = ratings.reduce((sum, row) => sum + row.n, 0);
   return {
     range,
