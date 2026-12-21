@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import type { UserDoc } from "../../types/index.js";
 import { hasShop, isVerifiedArtist, makesArt } from "../../utils/artist.js";
 import { blockSet, visibleCity } from "../../utils/privacy.js";
+import { studioModel } from "../studio/model.js";
 import { followModel } from "./model.js";
 
 export type Suggestion = {
@@ -96,8 +97,9 @@ export const topReason = (entry: Candidate) => [...entry.reasons].sort((a, b) =>
 
 export async function suggestFor(viewer: ObjectId | null, limit: number): Promise<Suggestion[]> {
   if (!viewer) return popular(null, [], limit);
-  const [following, blocks, me] = await Promise.all([followModel.followingIds(viewer), blockSet(viewer), followModel.preferences(viewer)]);
-  const exclude = [viewer, ...following, ...blocks];
+  const [following, blocks, me, studios] = await Promise.all([followModel.followingIds(viewer), blockSet(viewer), followModel.preferences(viewer), studioModel.studiosOf(viewer)]);
+  // the studios someone works in are their own, not suggestions
+  const exclude = [viewer, ...following, ...blocks, ...studios.map((studio) => studio._id)];
   const skip = new Set(exclude.map(String));
   if (me?.personalize === false) return popular(viewer, exclude, limit);
 
