@@ -15,6 +15,7 @@ import type { CategoryDoc, ListingDoc, StudioPermission, UserDoc } from "../type
 import { SEED_CATEGORIES } from "./categories.js";
 import { seedInbox } from "./inbox.js";
 import { seedArtists } from "./artists.js";
+import { alignJoinDates } from "./joinDates.js";
 import { seedMessages } from "./messages.js";
 import { seedShows } from "./shows.js";
 import { seedCommunity } from "./community.js";
@@ -71,8 +72,11 @@ function priceFor(work: CatalogWork, framed: boolean, longSide: number) {
   return base + (framed ? 1800 : 0) + pick(work.key, "price", 6) * 250;
 }
 
+// "Late 16th century" reads "late 16th century" mid-sentence, but a name such as "Safavid dynasty" keeps its capital
 function lowerFirst(value: string) {
-  return value ? value.charAt(0).toLowerCase() + value.slice(1) : value;
+  return /^(late|early|mid|about|circa|ca\.|probably|possibly|before|after|dated|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/i.test(value)
+    ? value.charAt(0).toLowerCase() + value.slice(1)
+    : value;
 }
 
 function describe(work: CatalogWork, framed: boolean, editionSize: number, size: { widthCm: number; heightCm: number }) {
@@ -87,7 +91,7 @@ function describe(work: CatalogWork, framed: boolean, editionSize: number, size:
     `${medium}${date}, by ${maker}${origin}.`,
     `This archival giclée print is made with pigment inks on 310 gsm cotton rag paper, ${size.widthCm} × ${size.heightCm} cm, in a numbered edition of ${editionSize}. Each print is signed and numbered in pencil.`,
     finish,
-    `The original is held by the ${work.holder}.`,
+    `The original is held by the ${work.holder.replace(/^the\s+/i, "")}.`,
   ].join(" ");
 }
 
@@ -348,6 +352,7 @@ async function seed() {
   console.log(`Seeded ${await seedCollections(db, now)} sample collections.`);
   console.log(`Seeded ${await seedMessages(db, now)} sample conversations.`);
   console.log(`Seeded the demo artist's extras: ${await seedDemoExtras(db)} credited prints.`);
+  console.log(`Moved ${await alignJoinDates(db)} join dates to before each account's first activity.`);
   console.log(`Saved ${await takeDemoSnapshot()} demo items to restore every night.`);
   // seeding brings sample accounts back; a live site keeps them hidden
   if ((await siteMode()) === "live") console.log(`Live mode: ${(await applySiteMode("live")).accounts} sample accounts hidden again.`);
