@@ -11,7 +11,8 @@ const stableId = (value: string) => new ObjectId(createHash("sha256").update(val
 
 // custom: the key of a sample custom piece offered in that message; photos: pictures sent with it
 type Photo = { url: string; thumb: string };
-type Line = { from: 0 | 1; text: string; ago: number; work?: boolean; custom?: string; photos?: Photo[] };
+// by: the email of the studio member who wrote a studio's line, so the reply is signed with their name
+type Line = { from: 0 | 1; text: string; ago: number; work?: boolean; custom?: string; photos?: Photo[]; by?: string };
 
 const MEDIA = "https://aksan000.github.io/khayal-media/art";
 // a free-to-use studio photo from the sample posts, or a public-domain work from the catalogue (both on the Image credits page)
@@ -82,7 +83,7 @@ const THREADS: SampleThread[] = [
     readBy: [true, true],
     lines: [
       { from: 1, ago: 9 * DAY, work: true, text: "If I collect this one unframed, what kind of frame would you suggest?" },
-      { from: 0, ago: 9 * DAY - 3 * HOUR, text: "A thin natural wood frame with a wide white mat suits it best. The paper is warm, so a pure white mat makes the ink look darker and calmer." },
+      { from: 0, ago: 9 * DAY - 3 * HOUR, by: "arif.applicant@sample.khayal.art", text: "A thin natural wood frame with a wide white mat suits it best. The paper is warm, so a pure white mat makes the ink look darker and calmer." },
       { from: 1, ago: 8 * DAY, text: "Perfect, that is what I will do." },
     ],
   },
@@ -95,6 +96,10 @@ async function customWork(db: Db, key: string): Promise<MessageWork | null> {
 
 export async function seedMessages(db: Db, now: number) {
   const users = db.collection<UserDoc>("user");
+  const signer = async (email: string) => {
+    const person = await users.findOne({ email }, { projection: { name: 1 } });
+    return person ? { id: person._id, name: person.name } : undefined;
+  };
   const conversations = db.collection<ConversationDoc & { seed?: boolean; seedParticipants?: ConversationDoc["participants"] }>("conversations");
   const messages = db.collection<MessageDoc & { seed?: boolean }>("messages");
   await messages.deleteMany({ seed: true });
@@ -126,6 +131,7 @@ export async function seedMessages(db: Db, now: number) {
       text: line.text,
       work: line.custom ? await customWork(db, line.custom) : line.work ? work : null,
       images: line.photos ?? [],
+      ...(line.by ? { sentBy: await signer(line.by) } : {}),
       createdAt: new Date(now - line.ago),
       seed: true,
     })));
