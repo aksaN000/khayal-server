@@ -311,7 +311,7 @@ function cardOf(row: CardRow, why: string): RubaiCard {
   return {
     id: String(row._id),
     title: row.title,
-    artist: row.original?.artist ?? row.seller.businessName ?? row.seller.name,
+    artist: row.original?.artist ? `After ${row.original.artist}` : row.seller.businessName ?? row.seller.name,
     studio: row.seller.businessName ?? row.seller.name,
     image: row.images[0]?.thumb ?? row.images[0]?.url ?? "",
     price: row.price,
