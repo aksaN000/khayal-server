@@ -299,9 +299,9 @@ async function sellerOverview(sellerId: ObjectId, range: Range) {
 
 async function userOverview(userId: ObjectId) {
   const db = getDB();
-  const user = await db.collection("user").findOne({ _id: userId }, { projection: { wishlist: 1, image: 1, city: 1, phone: 1, address: 1, role: 1 } });
+  const user = await db.collection("user").findOne({ _id: userId }, { projection: { wishlist: 1, image: 1, city: 1, phone: 1, address: 1, role: 1, followerCount: 1 } });
   const saved: ObjectId[] = user?.wishlist ?? [];
-  const [orderStatus, spend, recentOrders, reviews, taste, savedTotals, application] = await Promise.all([
+  const [orderStatus, spend, recentOrders, reviews, taste, savedTotals, application, posts] = await Promise.all([
     db
       .collection("orders")
       .aggregate([{ $match: { buyerId: userId } }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }])
@@ -340,6 +340,14 @@ async function userOverview(userId: ObjectId) {
       ])
       .toArray(),
     db.collection("sellerApplications").findOne({ userId }, { sort: { createdAt: -1 }, projection: { type: 1, businessName: 1, status: 1, rejectionReason: 1, createdAt: 1 } }),
+    // what an artist shares, for the "Your art" row on their overview
+    db
+      .collection("posts")
+      .aggregate([
+        { $match: { authorId: userId, isHidden: { $ne: true } } },
+        { $group: { _id: null, count: { $sum: 1 }, appreciations: { $sum: { $ifNull: ["$appreciationCount", 0] } }, comments: { $sum: { $ifNull: ["$commentCount", 0] } } } },
+      ])
+      .toArray(),
   ]);
   const count = (statuses: string[]) => orderStatus.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row.n, 0);
   const orders = orderStatus.reduce((sum, row) => sum + row.n, 0);
@@ -352,7 +360,8 @@ async function userOverview(userId: ObjectId) {
     { key: "review", label: "Leave a review for a studio", done: reviews > 0, href: "/dashboard/user/orders" },
   ];
   return {
-    orders: { total: orders, inProgress: count(["pending", "confirmed", "shipped"]), toConfirm: count(["shipped"]), delivered: count(["delivered", "completed"]) },
+    // purchases are paid orders: a checkout that was never paid, or one refunded in full, is not counted
+    orders: { total: count(["confirmed", "shipped", "delivered", "completed"]), inProgress: count(["pending", "confirmed", "shipped"]), toConfirm: count(["shipped"]), delivered: count(["delivered", "completed"]) },
     spend: { ...spend, series: fill(spend.series, keys) },
     reviews,
     saved: { count: saved.length, ...(savedTotals[0] ?? { value: 0, available: 0, gone: 0, studios: 0 }) },
@@ -360,6 +369,7 @@ async function userOverview(userId: ObjectId) {
     recentOrders,
     application,
     journey,
+    art: { followers: user?.followerCount ?? 0, posts: posts[0]?.count ?? 0, appreciations: posts[0]?.appreciations ?? 0, comments: posts[0]?.comments ?? 0 },
   };
 }
 
