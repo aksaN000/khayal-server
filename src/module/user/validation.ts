@@ -32,7 +32,7 @@ export const userListQuery = z.object({
   search: z.string().trim().max(80).optional(),
   role: z.enum(ROLES).optional(),
   group: z.enum(["explorer", "artist", "shop", "studio", "admin"]).optional().catch(undefined),
-  sort: z.enum(["newest", "oldest", "name"]).default("newest"),
+  sort: z.enum(["newest", "oldest", "name", "name-desc"]).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

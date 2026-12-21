@@ -85,8 +85,8 @@ async function setBanned(id: ObjectId, isBanned: boolean) {
   return user;
 }
 
-async function findMany(filter: Filter<UserDoc>, skip: number, limit: number, sort: "newest" | "oldest" | "name" = "newest") {
-  const order: Sort = sort === "name" ? { name: 1 } : { createdAt: sort === "oldest" ? 1 : -1 };
+async function findMany(filter: Filter<UserDoc>, skip: number, limit: number, sort: "newest" | "oldest" | "name" | "name-desc" = "newest") {
+  const order: Sort = sort === "name" ? { name: 1, _id: 1 } : sort === "name-desc" ? { name: -1, _id: -1 } : { createdAt: sort === "oldest" ? 1 : -1 };
   const [items, total] = await Promise.all([
     users().find(filter, { projection: PRIVATE }).sort(order).skip(skip).limit(limit).toArray(),
     users().countDocuments(filter),
