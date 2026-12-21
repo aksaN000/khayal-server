@@ -130,7 +130,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   {
     "slug": "brushes-jar-unsplash",
     "title": "Jar of Paint Brushes",
-    "creator": "Joshua Niedermayer allesistdesign",
+    "creator": "Joshua Niedermayer (allesistdesign)",
     "license": "CC0",
     "source": "https://commons.wikimedia.org/wiki/File:Jar_of_Paint_Brushes_(Unsplash).jpg",
     "width": 1600,
