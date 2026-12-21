@@ -182,7 +182,8 @@ async function adminOverview(range: Range) {
           { $lookup: { from: "categories", localField: "_id", foreignField: "_id", as: "category" } },
           { $unwind: "$category" },
           { $project: { _id: 0, name: "$category.name", slug: "$category.slug", n: 1, views: 1 } },
-          { $sort: { n: -1 } },
+          // ties go by name, so the last bars do not swap places from one load to the next
+          { $sort: { n: -1, name: 1 } },
           { $limit: 8 },
         ])
         .toArray(),
