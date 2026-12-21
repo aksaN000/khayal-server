@@ -157,7 +157,8 @@ async function seed() {
       updatedAt: new Date(now),
     };
     if (demoOwner) {
-      await users.updateOne({ _id: ownerId }, { $set: ownerFields, $unset: { businessName: "", coverImage: "" } });
+      // the owner's own picture is left blank (initials), so it never looks like the studio's logo when switching between them
+      await users.updateOne({ _id: ownerId }, { $set: { ...ownerFields, image: null }, $unset: { businessName: "", coverImage: "" } });
     } else {
       await users.updateOne(
         { _id: ownerId },
