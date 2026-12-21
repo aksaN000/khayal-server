@@ -6,7 +6,7 @@ async function uploadToImgbb(dataUrl: string) {
   if (!key) throw new AppError(503, "Image uploads are not set up yet");
 
   const form = new FormData();
-  form.append("image", dataUrl.slice(dataUrl.indexOf(",") + 1));
+  form.append("image", dataUrl.startsWith("https://") ? dataUrl : dataUrl.slice(dataUrl.indexOf(",") + 1));
   const response = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, { method: "POST", body: form });
   const body = (await response.json().catch(() => null)) as {
     data?: { url?: string; display_url?: string; width?: string | number; height?: string | number; medium?: { url?: string } };
