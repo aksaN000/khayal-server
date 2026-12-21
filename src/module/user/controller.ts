@@ -66,7 +66,12 @@ async function getUsers(req: Request, res: Response) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [{ name: pattern }, { email: pattern }, { businessName: pattern }];
   }
-  const { items, total } = await userModel.findMany(filter, (query.page - 1) * query.limit, query.limit, query.sort);
+  const { items: found, total } = await userModel.findMany(filter, (query.page - 1) * query.limit, query.limit, query.sort);
+  // a verification request waits in the applications, not on the account, so the list is told about it here
+  const verifying = new Set(
+    (await getDB().collection("sellerApplications").distinct("userId", { type: "verify", status: "pending", userId: { $in: found.map((user) => user._id) } })).map(String),
+  );
+  const items = found.map((user) => ({ ...user, verifyPending: verifying.has(String(user._id)) }));
   sendResponse(res, {
     message: "Users retrieved",
     data: { items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.max(1, Math.ceil(total / query.limit)) } },

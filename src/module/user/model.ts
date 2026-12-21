@@ -96,11 +96,13 @@ async function findMany(filter: Filter<UserDoc>, skip: number, limit: number, so
 
 async function activity(id: ObjectId) {
   const db = getDB();
-  const [orders, listingCount] = await Promise.all([
+  const [orders, listingCount, openReports] = await Promise.all([
     db.collection("orders").find({ buyerId: id }).sort({ createdAt: -1 }).limit(10).toArray(),
     listings().countDocuments({ sellerId: id }),
+    // reports still open about this person or about something they wrote, so a decision about them is made knowing it
+    db.collection("reports").countDocuments({ status: "open", $or: [{ targetType: "user", targetId: id }, { "snapshot.authorId": id }] }),
   ]);
-  return { orders, listingCount };
+  return { orders, listingCount, openReports };
 }
 
 async function exportFor(id: ObjectId) {
