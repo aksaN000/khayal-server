@@ -124,7 +124,7 @@ async function activity(sellerId?: ObjectId) {
     ...applications.map((app) => ({
       type: "application",
       at: app.createdAt,
-      text: `${app.type === "verify" ? `${app.applicant?.name ?? "Someone"} asked to be verified as an artist` : `${app.businessName} applied to open a shop`}${app.status === "pending" ? "" : ` (${app.status})`}`,
+      text: `${app.type === "verify" ? `${app.applicant?.name ?? "Someone"} asked to be verified as an artist` : `${app.businessName ?? app.applicant?.name ?? "Someone"} applied to open a shop`}${app.status === "pending" ? "" : ` (${app.status})`}`,
       by: null,
       href: `${base}/sellers`,
     })),
