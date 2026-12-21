@@ -75,7 +75,7 @@ const APPLICANTS: SampleApplicant[] = [
 const MESSAGES: (Omit<ContactMessage, "createdAt"> & { hoursAgo: number })[] = [
   {
     name: "Farhana Akter",
-    email: "farhana.sample@sample.khayal.art",
+    email: "farhana.applicant@sample.khayal.art",
     topic: "A work or a print",
     message: "Is the Kantha quilt print available in a larger size? I would like it for a wall about two metres wide.",
     status: "new",

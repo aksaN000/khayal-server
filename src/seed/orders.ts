@@ -36,6 +36,11 @@ const COMMENTS: Record<number, string[]> = {
     "Colours are true to the photos and the edition number is written neatly in pencil. Very professional.",
     "I was nervous about buying art online, but the whole process was calm and clear. Highly recommended.",
     "Gorgeous piece. The framing alone would have cost me more at a local shop.",
+    "The colours hold up beautifully under our warm lights at home. It looks as if it has always been on that wall.",
+    "Arrived in Barishal in perfect shape. The studio checked my address with me before shipping, which was kind.",
+    "A gift for my sister's new flat. She kept unwrapping it to look again. Thank you for the careful framing.",
+    "Sharp, quiet and beautifully printed. The card with the edition number is a lovely touch.",
+    "I asked about the paper before ordering and got a patient, detailed answer. The print is even nicer than I hoped.",
   ],
   4: [
     "Lovely work and good quality paper. The courier took a day longer than expected, but the studio kept me informed.",
@@ -45,6 +50,9 @@ const COMMENTS: Record<number, string[]> = {
     "Beautiful print. Delivery to Sylhet took four days, a bit slow, but it was packed very well.",
     "Happy with the quality. I would have liked an option for a thinner frame, but this one is handsome.",
     "The work is lovely. The studio replied a little late to my message, but everything was fine in the end.",
+    "A handsome print. The edition card was missing from the parcel, but the studio posted it the same week.",
+    "Very good overall. The hanging wire was a little loose, an easy fix at home.",
+    "Rich, faithful colours. The glass catches some reflection near our window, so I may switch to a matte glaze.",
   ],
   3: ["The print is nice but the colours are cooler than I expected from the photos. The studio was polite about it."],
   2: ["It took over a week to ship and I had to ask twice for an update. The work itself is fine."],
@@ -200,13 +208,13 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
       const reportedAt = new Date(Math.min(deliveredAt!.getTime() + 6 * HOUR, now - HOUR));
       problem = {
         reason: "The glass is cracked across the top right corner. The print itself looks fine, but the frame cannot be hung like this.",
-        photos: [listing.images[0].thumb ?? listing.images[0].url],
+        photos: [],
         reportedAt,
         artistReply: null,
         repliedAt: null,
         decision: null,
       };
-      timeline.push({ status: "delivered", at: reportedAt, note: "The buyer reported a problem with photos", by: "buyer" });
+      timeline.push({ status: "delivered", at: reportedAt, note: "The buyer reported a problem", by: "buyer" });
     }
     if (plan.state === "decided") {
       const reportedAt = new Date(deliveredAt!.getTime() + 20 * HOUR);
@@ -214,13 +222,13 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
       const decidedAt = new Date(repliedAt.getTime() + 26 * HOUR);
       problem = {
         reason: "One corner of the mat is dented and the frame has a small chip on the left side.",
-        photos: [listing.images[0].thumb ?? listing.images[0].url],
+        photos: [],
         reportedAt,
         artistReply: "I am sorry about this. It must have happened in transit. I am happy to refund part of the price so you can have the frame repaired.",
         repliedAt,
-        decision: { outcome: "partial", amount: 800, note: "The photos show transit damage to the mat and frame only. A partial refund covers a local repair.", decidedAt },
+        decision: { outcome: "partial", amount: 800, note: "Both sides agree the mat and frame were damaged in transit and the print is fine. A partial refund covers a local repair.", decidedAt },
       };
-      timeline.push({ status: "delivered", at: reportedAt, note: "The buyer reported a problem with photos", by: "buyer" });
+      timeline.push({ status: "delivered", at: reportedAt, note: "The buyer reported a problem", by: "buyer" });
       timeline.push({ status: "delivered", at: repliedAt, note: "The artist replied to the problem report", by: "artist" });
       timeline.push({ status: "delivered", at: decidedAt, note: "Khayal decided: 800 taka refunded. The photos show transit damage to the mat and frame only.", by: "admin" });
       refunds.push({ reference: `RF-${String(id).slice(-8).toUpperCase()}-1`, amount: 800, reason: "problem_partial", at: decidedAt });
