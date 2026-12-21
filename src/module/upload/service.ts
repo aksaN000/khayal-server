@@ -12,7 +12,9 @@ async function uploadToImgbb(dataUrl: string) {
     data?: { url?: string; display_url?: string; width?: string | number; height?: string | number; medium?: { url?: string } };
   } | null;
   const url = body?.data?.display_url ?? body?.data?.url;
-  if (!response.ok || !url) throw new AppError(502, "The image could not be uploaded. Please try again");
+  if (!response.ok || !url) {
+    throw new AppError(502, dataUrl.startsWith("https://") ? "That link could not be copied. Check that it opens the image itself, not a page around it." : "The image could not be uploaded. Please try again");
+  }
   return {
     url,
     thumb: body?.data?.medium?.url ?? url,
