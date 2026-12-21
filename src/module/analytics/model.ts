@@ -79,6 +79,9 @@ function fill(series: Metric["series"], keys: string[]) {
   return keys.map((t) => ({ t, v: map.get(t) ?? 0 }));
 }
 
+// the activity feed's words for an order's state, the same ones the orders list uses
+const ORDER_WORDS: Record<string, string> = { pending: "waiting for payment", confirmed: "paid, to be shipped", shipped: "on the way", delivered: "delivered", cancelled: "cancelled", refunded: "refunded" };
+
 async function activity(sellerId?: ObjectId) {
   const db = getDB();
   const real = sellerId ? {} : await realOnly();
@@ -123,7 +126,8 @@ async function activity(sellerId?: ObjectId) {
                 : `"${work.title}" was collected`
               : `"${work.title}" is live`,
       by: sellerId ? null : work.seller?.name ?? null,
-      href: sellerId ? `${base}/listings?status=${work.status}` : `${base}/listings?status=${work.status}`,
+      // a work on view opens on its own page; one waiting or turned back opens in the list where it can be acted on
+      href: ["approved", "sold"].includes(work.status) ? `/listings/${String(work._id)}` : `${base}/listings?status=${work.status}`,
     })),
     ...applications.map((app) => ({
       type: "application",
@@ -135,9 +139,9 @@ async function activity(sellerId?: ObjectId) {
     ...orders.map((order) => ({
       type: "order",
       at: order.updatedAt ?? order.createdAt,
-      text: `Order for "${order.listing?.title ?? "a work"}" is ${order.status}`,
+      text: `Order for "${order.listing?.title ?? "a work"}" is ${ORDER_WORDS[order.status] ?? order.status}`,
       by: null,
-      href: sellerId ? `${base}/sales` : `${base}/orders`,
+      href: `${base}/${sellerId ? "sales" : "orders"}?order=${String(order._id)}`,
     })),
     ...reviews.map((review) => ({
       type: "review",
@@ -151,7 +155,7 @@ async function activity(sellerId?: ObjectId) {
       at: person.createdAt,
       text: `${person.name} joined as ${person.role === "seller" ? "an artist" : person.role === "admin" ? "an admin" : "an explorer"}`,
       by: null,
-      href: `${base}/users`,
+      href: `${base}/users?search=${encodeURIComponent(person.name)}`,
     })),
     ...messages.map((message) => ({ type: "message", at: message.createdAt, text: `${message.name} wrote about "${message.topic}"`, by: null, href: `${base}/messages` })),
   ];
