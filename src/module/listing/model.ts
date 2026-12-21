@@ -36,6 +36,13 @@ async function findFacets(filter: Filter<ListingDoc>) {
   return { kinds: kinds.filter(Boolean), conditions: conditions.filter(Boolean) };
 }
 
+async function countByCategory(filter: Filter<ListingDoc>) {
+  const rows = await listings()
+    .aggregate<{ _id: ObjectId; n: number }>([{ $match: filter }, { $group: { _id: "$categoryId", n: { $sum: 1 } } }])
+    .toArray();
+  return Object.fromEntries(rows.filter((row) => row._id).map((row) => [String(row._id), row.n]));
+}
+
 // the work the team chose for the home page, kept with the other site settings
 const WEEK = "work-of-the-week";
 const meta = () => getDB().collection<{ _id: string; listingId: ObjectId; at: Date }>("meta");
@@ -142,4 +149,4 @@ function reopenShopWorks(sellerId: ObjectId) {
   return listings().updateMany({ sellerId, shopClosed: true }, [{ $set: { status: "$hiddenFrom", rejectionReason: null, updatedAt: new Date() } }, { $unset: ["hiddenFrom", "shopClosed"] }]);
 }
 
-export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, findFacets, weekPick, setWeekPick, clearWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, findFacets, countByCategory, weekPick, setWeekPick, clearWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };

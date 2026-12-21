@@ -109,8 +109,12 @@ async function getSpectrum(_req: Request, res: Response) {
 
 const PUBLIC_WORK = { status: "approved", "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>;
 
-async function getFacets(_req: Request, res: Response) {
-  sendResponse(res, { message: "Filter choices retrieved", data: await listingModel.findFacets(PUBLIC_WORK) });
+// kinds and conditions across the whole collection, and how many works each category holds under the other filters in use
+async function getFacets(req: Request, res: Response) {
+  const { category: _category, ...query } = listQuerySchema.parse(req.query);
+  const filter = await buildFilter(query, PUBLIC_WORK);
+  const [choices, categories] = await Promise.all([listingModel.findFacets(PUBLIC_WORK), filter ? listingModel.countByCategory(filter) : {}]);
+  sendResponse(res, { message: "Filter choices retrieved", data: { ...choices, categories } });
 }
 
 // "Trending now": the works looked at most in the last seven days (empty when nothing was viewed this week)
