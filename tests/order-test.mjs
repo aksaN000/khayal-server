@@ -49,7 +49,8 @@ try {
   check("buyer abandons -> 200", (await call("POST", `/orders/${o1}/abandon`, T.b1)).status === 200);
   const after = await call("GET", `/orders/${o1}`, T.b1);
   check("abandoned order cancelled + failed", after.body.data.status === "cancelled" && after.body.data.paymentStatus === "failed");
-  check("abandoned checkout hidden from My Orders by default", !(await call("GET", "/orders/mine", T.b1)).body.data.items.some((o) => o._id === o1));
+  // a released checkout stays in My Orders under Cancelled, so the buyer can see what happened to it
+  check("abandoned checkout listed as cancelled in My Orders", (await call("GET", "/orders/mine", T.b1)).body.data.items.some((o) => o._id === o1 && o.status === "cancelled"));
   const b2again = await call("POST", "/orders/checkout", T.b2, body(L0));
   check("after release the second buyer can check out", b2again.status === 201);
 
