@@ -13,6 +13,7 @@ const router = Router();
 router.get("/", listingController.getListings);
 router.get("/credits", listingController.getCredits);
 router.get("/spectrum", listingController.getSpectrum);
+router.get("/facets", listingController.getFacets);
 router.get("/week", listingController.getWorkOfTheWeek);
 router.get("/trending", listingController.getTrending);
 router.get("/mine", verifyToken, actAs("works"), verifySeller, listingController.getMyListings);

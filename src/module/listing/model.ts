@@ -30,6 +30,12 @@ function findSpectrum(filter: Filter<ListingDoc>) {
     .toArray();
 }
 
+// which kinds and conditions the public works actually have, so the browse filters only offer choices that can match
+async function findFacets(filter: Filter<ListingDoc>) {
+  const [kinds, conditions] = await Promise.all([listings().distinct("kind", filter), listings().distinct("condition", filter)]);
+  return { kinds: kinds.filter(Boolean), conditions: conditions.filter(Boolean) };
+}
+
 // the work the team chose for the home page, kept with the other site settings
 const WEEK = "work-of-the-week";
 const meta = () => getDB().collection<{ _id: string; listingId: ObjectId; at: Date }>("meta");
@@ -136,4 +142,4 @@ function reopenShopWorks(sellerId: ObjectId) {
   return listings().updateMany({ sellerId, shopClosed: true }, [{ $set: { status: "$hiddenFrom", rejectionReason: null, updatedAt: new Date() } }, { $unset: ["hiddenFrom", "shopClosed"] }]);
 }
 
-export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, weekPick, setWeekPick, clearWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };
+export const listingModel = { hasActiveHold, closeShopWorks, reopenShopWorks, findMany, findSpectrum, findFacets, weekPick, setWeekPick, clearWeekPick, findByIds, findById, insert, update, remove, withdrawCustomPiece, incrementViews, findTrending, countOrders, findCategoryBySlug, findSeller, findCredits };

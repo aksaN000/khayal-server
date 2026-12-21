@@ -109,6 +109,10 @@ async function getSpectrum(_req: Request, res: Response) {
 
 const PUBLIC_WORK = { status: "approved", "seller.suspended": { $ne: true }, customFor: null } as Filter<ListingDoc>;
 
+async function getFacets(_req: Request, res: Response) {
+  sendResponse(res, { message: "Filter choices retrieved", data: await listingModel.findFacets(PUBLIC_WORK) });
+}
+
 // "Trending now": the works looked at most in the last seven days (empty when nothing was viewed this week)
 async function getTrending(req: Request, res: Response) {
   const limit = Math.min(24, Math.max(1, Number(req.query.limit) || 8));
@@ -383,6 +387,7 @@ export const listingController = { recordView,
   getCredits,
   getSimilar,
   getSpectrum,
+  getFacets,
   getWorkOfTheWeek,
   getTrending,
   setWorkOfTheWeek,
