@@ -23,7 +23,7 @@ const SHOWS = [
     key: "page",
     slug: "the-quiet-page",
     title: "The Quiet Page",
-    subtitle: "Calligraphy and drawing, the arts of ink",
+    subtitle: "Calligraphy and drawing, the art of the line",
     curator: "Rong Atelier",
     curatorKey: "rong",
     categories: ["calligraphy", "drawing-and-sketch"],

@@ -56,12 +56,19 @@ async function listReports(req: Request, res: Response) {
   sendResponse(res, { message: "Reports retrieved", data });
 }
 
+// the team log names a reported work by its title and links to it, so the entry makes sense later
+function logLabel(report: { targetType: string; snapshot: { text: string; authorName: string | null; writerName?: string | null } }) {
+  const who = report.snapshot.writerName ?? report.snapshot.authorName ?? "unknown";
+  if (report.targetType === "listing") return `"${report.snapshot.text.split(". ")[0]}", a work by ${who}`;
+  return `${report.targetType} by ${who}`;
+}
+
 async function resolveReport(req: Request, res: Response) {
   const id = toObjectId(req.params.id);
   if (!id) throw new AppError(400, "Invalid report id");
   const report = await reportModel.findById(id);
   if (!report) throw new AppError(404, "Report not found");
-  auditAs(res, `${report.targetType} by ${report.snapshot.writerName ?? report.snapshot.authorName ?? "unknown"}`);
+  auditAs(res, logLabel(report), report.targetType === "message" ? undefined : report.snapshot.link);
   if (report.status !== "open") throw new AppError(409, "This report was already handled");
   const action = req.body.action as "hide" | "ban" | "dismiss";
   const note = (req.body.note as string | undefined)?.trim() || "It breaks Khayal's community rules";
@@ -100,7 +107,7 @@ async function restoreReport(req: Request, res: Response) {
   if (!id) throw new AppError(400, "Invalid report id");
   const report = await reportModel.findById(id);
   if (!report || report.action !== "hidden") throw new AppError(409, "Only hidden content can be put back");
-  auditAs(res, `${report.targetType} by ${report.snapshot.authorName ?? "unknown"}`);
+  auditAs(res, logLabel(report), report.targetType === "message" ? undefined : report.snapshot.link);
   if (report.targetType === "message") throw new AppError(409, "A withdrawn message cannot come back");
   if (!(await reportModel.unhide(report.targetType, report.targetId))) throw new AppError(409, "It is already back, or no longer exists");
   await reportModel.markRestored(report.targetType, report.targetId);
