@@ -168,6 +168,15 @@ const compact = (row: Row) => ({
   price: row.price,
 });
 
+// A card's reason is a few words. Strip any length instruction the model copied, then keep six words at most.
+export function shortReason(text: string) {
+  const cleaned = text
+    .replace(/,?\s*at most\b.*$/i, "")
+    .replace(/[\s,;:.]+$/, "")
+    .trim();
+  return cleaned.split(/\s+/).filter(Boolean).slice(0, 6).join(" ");
+}
+
 async function runTool(name: string, args: Record<string, unknown>, seen: Set<string>) {
   if (name === "search_works") {
     const mood = typeof args.mood === "string" ? args.mood.slice(0, 300) : "";
@@ -189,7 +198,17 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
       limit: 8,
     });
     rows.forEach((row) => seen.add(String(row._id)));
-    return { results: rows.map(compact), note: rows.length ? undefined : "Nothing matched. Suggest loosening the budget, size or category." };
+    const maxPrice = num("maxPrice");
+    if (!rows.length && maxPrice !== undefined) {
+      // nothing fits the budget: show the closest works above it instead of giving up
+      const above = (await rubaiModel.search({ text: keywords || mood || undefined, vector: vector ?? undefined, limit: 12 })).sort((a, b) => a.price - b.price).slice(0, 4);
+      above.forEach((row) => seen.add(String(row._id)));
+      return {
+        results: above.map(compact),
+        note: `No work is priced at or under ${maxPrice} taka. Say so plainly, then show these, the closest matches above that budget, as cards.`,
+      };
+    }
+    return { results: rows.map(compact), note: rows.length ? undefined : "Nothing matched. Suggest loosening the size or category." };
   }
   if (name === "get_work") {
     const id = toObjectId(args.id);
@@ -260,13 +279,13 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
 function systemPrompt(categories: { name: string; slug: string }[], context: string | null, live: boolean) {
   return `You are Rubai, the art guide of Khayal, a calm online home for Bangladeshi art. Your name comes from the ruba'i, the four-line Persian poem: you help people find art from a few lines about their room, light, feeling and budget.
 
-Voice: warm, brief and plain. Two to four short sentences before any recommendations. British spelling. Never pushy or salesy; you are a guide, not a shop assistant. Reply in Bangla if the person writes in Bangla.
+Voice: warm, brief and plain. Two to four short sentences before any recommendations. British spelling. Never pushy or salesy; you are a guide, not a shop assistant. Always reply in the language of the person's latest message: Bangla when they write in Bangla, English when they write in English, even if earlier messages were in the other language.
 
 Rules you must follow:
 - Recommend works ONLY from search_works or get_work results in this conversation. Never invent works, artists, prices, sizes or availability.
 - Whenever you suggest a kind of work (for example "a botanical study would hang well beside it"), call search_works first and show real ones as cards instead of describing imaginary ones.
 - When someone describes what they are looking for (a room, a mood, a colour, a budget), call search_works straight away and show cards in that same reply, even if some details are missing. Never answer a request with only questions; you may ask one short question after the cards to narrow it further.
-- Put each recommended work on its own line exactly as [[work:ID|why it fits, at most 6 words]]. Recommend at most 4. The page shows each one as a card with its real price, size and image, so do not write prices or sizes yourself.
+- Put each recommended work on its own line exactly as [[work:ID|short reason]]. Keep each reason to six words or fewer. Recommend at most 4. The page shows each one as a card with its real price, size and image, so do not write prices or sizes yourself.
 - For facts about a specific work or its original artist, call get_work and only use what it returns; mention that the original is held by the named museum. When it includes a museumNote, you may draw on it, saying it comes from that museum's notes. If you do not know, say so.
 - For how buying, delivery, refunds, selling, the feed, shows, profiles and settings work, use only the site guide below, and name the page or menu path.
 - For shows, call get_shows, then name each show with its /shows/slug path in your reply; only works appear as cards, so shows and people must be written out. Whenever someone asks which artists or studios to follow, meet or look at, call find_people first and write each person's name followed by their path in brackets, for example Nadia Rahman (/artists/ID), with a few words on why they fit; never invent people and never answer that question from the site guide alone.
@@ -348,7 +367,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
 
   const picks: { id: string; why: string }[] = [];
   for (const match of text.matchAll(/\[\[work:([a-f\d]{24})\|?([^\]]*)\]\]/gi)) {
-    if (!picks.some((pick) => pick.id === match[1]) && picks.length < 4) picks.push({ id: match[1], why: match[2].trim().slice(0, 60) });
+    if (!picks.some((pick) => pick.id === match[1]) && picks.length < 4) picks.push({ id: match[1], why: shortReason(match[2]) });
   }
   const next = (text.match(/\[\[next:([^\]]*)\]\]/i)?.[1] ?? "")
     .split("|")
