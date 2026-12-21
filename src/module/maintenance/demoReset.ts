@@ -174,9 +174,11 @@ export async function resetDemoAccounts(now = new Date()) {
   }
 
   const restoredOrders = await restoreOrders(of("order"), of("payment"), of("review"), t);
+  // the bells go back to the sample too, so no note describes an order, follow or review the reset has undone
+  const notes = await db.collection("notifications").deleteMany({ userId: { $in: ids }, seed: { $ne: true } });
 
   const shows = await db.collection("shows").deleteMany({ curatorId: { $in: ids }, seed: { $ne: true } });
-  return { accounts: of("user").length, works: of("listing").length, removedWorks: newWorks.length, removedPosts: newPosts.length, removedShows: shows.deletedCount, removedOrders: demoOrders.length, restoredOrders };
+  return { accounts: of("user").length, works: of("listing").length, removedWorks: newWorks.length, removedPosts: newPosts.length, removedShows: shows.deletedCount, removedOrders: demoOrders.length, restoredOrders, removedNotes: notes.deletedCount };
 }
 
 // Sample orders a demo visitor moved along (cancelled, confirmed, reviewed, reported) go back to how they were.
