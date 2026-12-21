@@ -328,6 +328,8 @@ export type NotificationDoc = {
   link: string;
   read: boolean;
   createdAt: Date;
+  // set when the note reached a member on a studio's behalf, so it can say which studio it is about
+  studio?: { id: ObjectId; name: string };
 };
 
 export const POST_KINDS = ["post", "process", "sketch", "finished", "visit", "thought", "other"] as const;

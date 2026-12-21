@@ -114,6 +114,11 @@ try {
   await call("POST", `/follows/${studioId}`, T.fan);
   const follows = await db.collection("notifications").find({ type: "follow_new", userId: { $in: [new ObjectId(id.owner), new ObjectId(id.b), new ObjectId(studioId)] } }).toArray();
   check("a new follower reaches people with the posts right, not the studio account", follows.some((n) => String(n.userId) === id.owner) && follows.some((n) => String(n.userId) === id.b) && !follows.some((n) => String(n.userId) === studioId));
+  check("each member's note names the studio it is about", follows.filter((n) => String(n.userId) === id.owner).every((n) => String(n.studio?.id) === studioId && Boolean(n.studio?.name)));
+  // a member who follows the studio as themselves is not told about their own follow
+  await call("POST", `/follows/${studioId}`, T.b);
+  const selfNotes = await db.collection("notifications").countDocuments({ type: "follow_new", userId: new ObjectId(id.b), message: { $regex: "^" + (await db.collection("user").findOne({ _id: new ObjectId(id.b) })).name } });
+  check("no note about your own follow", selfNotes === 0, String(selfNotes));
 
   // shared demo accounts cannot change any studio's team
   const demoOwner = await token("demo.artist@khayal.art", "Artist123");

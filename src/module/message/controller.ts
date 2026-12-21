@@ -191,7 +191,7 @@ async function start(req: Request, res: Response) {
   if (!existing) rateLimit(`message-new:${actor.person._id}`, 20, 60 * 60 * 1000, "You have started many new conversations. Please try again later.");
   const conversation = existing ?? (await messageModel.openBetween(me._id, otherId));
   const message = await messageModel.send(conversation._id, me._id, req.body.clientId, req.body.text, work, actor.sentBy, { images: req.body.images });
-  if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`);
+  if (message.seq === 1 && !(existing && existing.lastSeq > 0)) await notificationModel.notify(otherId, "message_new", `${me.name} wrote to you${work ? ` about ${work.title}` : ""}.`, `/messages?c=${conversation._id}`, actor.person._id);
   await ping(conversation._id, otherId, me._id, "message");
   sendResponse(res, { statusCode: 201, message: "Sent", data: { conversationId: String(conversation._id), message: view(message, me._id, actor.person._id) } });
 }

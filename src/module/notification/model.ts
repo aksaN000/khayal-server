@@ -36,7 +36,7 @@ const STUDIO_PERMISSION_FOR = (type: string, link: string): StudioPermission =>
             : "settings";
 
 async function forStudio(userId: ObjectId, type: string, link: string) {
-  const studio = await users().findOne({ _id: userId, kind: "studio" }, { projection: { ownerId: 1, members: 1, roles: 1 } });
+  const studio = await users().findOne({ _id: userId, kind: "studio" }, { projection: { name: 1, ownerId: 1, members: 1, roles: 1 } });
   if (!studio) return null;
   const permission = STUDIO_PERMISSION_FOR(type, link);
   const allowed = new Set((studio.roles ?? []).filter((r) => r.permissions.includes(permission)).map((r) => String(r._id)));
@@ -45,25 +45,25 @@ async function forStudio(userId: ObjectId, type: string, link: string) {
     .replace(/^\/messages(?=[?#]|$)/, `/dashboard/studio/${userId}/inbox`)
     .replace(/^\/dashboard\/seller\//, `/dashboard/studio/${userId}/`)
     .replace(/^\/dashboard\/seller$/, `/dashboard/studio/${userId}`);
-  return { people, link: studioLink };
+  return { people, link: studioLink, studio: { id: userId, name: studio.name } };
 }
 
 async function notify(userId: ObjectId, type: string, message: string, link: string, actor?: ObjectId | string) {
   const studio = await forStudio(userId, type, link);
-  if (studio) return notifyMany(studio.people.filter((id) => String(id) !== String(actor)), type, message, studio.link);
+  if (studio) return notifyMany(studio.people.filter((id) => String(id) !== String(actor)), type, message, studio.link, studio.studio);
   const pref = PREF_FOR[type];
   if (pref && (await users().countDocuments({ _id: userId, [`notify.${pref}`]: false }, { limit: 1 }))) return;
   await notifications().insertOne({ userId, type, message, link, read: false, createdAt: new Date() } as NotificationDoc);
   await publish([userId], { kind: "notification" });
 }
 
-async function notifyMany(userIds: ObjectId[], type: string, message: string, link: string) {
+async function notifyMany(userIds: ObjectId[], type: string, message: string, link: string, studio?: NotificationDoc["studio"]) {
   const pref = PREF_FOR[type];
   const muted = pref ? (await users().distinct("_id", { _id: { $in: userIds }, [`notify.${pref}`]: false })).map(String) : [];
   userIds = userIds.filter((id) => !muted.includes(String(id)));
   if (userIds.length === 0) return;
   const createdAt = new Date();
-  await notifications().insertMany(userIds.map((userId) => ({ userId, type, message, link, read: false, createdAt }) as NotificationDoc));
+  await notifications().insertMany(userIds.map((userId) => ({ userId, type, message, link, read: false, createdAt, ...(studio ? { studio } : {}) }) as NotificationDoc));
   await publish(userIds, { kind: "notification" });
 }
 
