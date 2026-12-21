@@ -12,7 +12,20 @@ import { showModel, stateOf } from "../show/model.js";
 import { userModel } from "../user/model.js";
 import { personCard } from "../../utils/artist.js";
 
-const CHAT_MODEL = () => process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
+// The free tier gives each model its own daily allowance. When the main model's runs out, Rubai answers with the
+// fallback until the allowance resets (midnight Pacific time, about 08:00 UTC), instead of going quiet for the day.
+const PRIMARY_MODEL = () => process.env.GEMINI_MODEL ?? "gemini-flash-lite-latest";
+const FALLBACK_MODEL = () => process.env.GEMINI_FALLBACK_MODEL ?? "gemini-flash-latest";
+let primaryRestsUntil = 0;
+const CHAT_MODEL = () => (Date.now() < primaryRestsUntil ? FALLBACK_MODEL() : PRIMARY_MODEL());
+// the fallback is a thinking model, and its thinking would use up the short answer budget before any words came out
+const thinking = () => (CHAT_MODEL() === FALLBACK_MODEL() && PRIMARY_MODEL() !== FALLBACK_MODEL() ? { thinkingConfig: { thinkingBudget: 0 } } : {});
+function nextQuotaReset(now = new Date()) {
+  const reset = new Date(now);
+  reset.setUTCHours(8, 0, 0, 0);
+  if (reset <= now) reset.setUTCDate(reset.getUTCDate() + 1);
+  return reset.getTime();
+}
 const EMBED_MODEL = "gemini-embedding-2";
 const IMAGE_HOSTS = ["aksan000.github.io", "i.ibb.co", "ibb.co"];
 const MAX_ROUNDS = 4;
@@ -98,6 +111,13 @@ async function withRetry<T>(run: () => Promise<T>) {
       return await run();
     } catch (error) {
       const status = (error as { status?: number }).status;
+      // the main model's day is used up: switch to the fallback and ask again straight away (run reads CHAT_MODEL afresh)
+      if (status === 429 && /PerDay/.test((error as Error).message ?? "") && Date.now() >= primaryRestsUntil && PRIMARY_MODEL() !== FALLBACK_MODEL()) {
+        primaryRestsUntil = nextQuotaReset();
+        console.warn(`Rubai: ${PRIMARY_MODEL()} is out for the day, answering with ${FALLBACK_MODEL()} until the reset`);
+        attempt--;
+        continue;
+      }
       if ((status !== undefined && status < 500) || attempt >= pauses.length) throw error;
       await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
     }
@@ -349,7 +369,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
         (await ai()).models.generateContent({
         model: CHAT_MODEL(),
         contents,
-        config: { systemInstruction: systemPrompt(categories, context, await isLive()), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900 },
+        config: { systemInstruction: systemPrompt(categories, context, await isLive()), tools: [{ functionDeclarations: TOOLS }], temperature: 0.6, maxOutputTokens: 900, ...thinking() },
         }),
       );
       const calls = response.functionCalls ?? [];
@@ -446,6 +466,7 @@ Rules:
         model: CHAT_MODEL(),
         contents: [{ role: "user", parts: [...images.map((image) => ({ inlineData: image })), { text: prompt }] }],
         config: {
+          ...thinking(),
           temperature: 0.4,
           responseMimeType: "application/json",
           responseSchema: {
@@ -496,6 +517,7 @@ Write in ${language === "bn" ? "Bangla" : "English (British spelling)"}:
         },
       ],
       config: {
+        ...thinking(),
         temperature: 0.5,
         responseMimeType: "application/json",
         responseSchema: { type: SchemaType.OBJECT, properties: { altText: { type: SchemaType.STRING }, description: { type: SchemaType.STRING } }, required: ["altText", "description"] },
