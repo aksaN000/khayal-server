@@ -108,13 +108,21 @@ function relistListing(listingId: ObjectId, edition?: string | null) {
 async function expireCheckouts(now: Date) {
   const stale = await orders().find({ status: "pending", holdUntil: { $lte: now } }, { projection: { _id: 1, listingId: 1 } }).toArray();
   if (stale.length === 0) return 0;
-  await orders().updateMany(
-    { _id: { $in: stale.map((order) => order._id) }, status: "pending" },
+  // the note is dated when the hold ran out, not when this clean-up happened to run (which can be hours later)
+  const ended = { $ifNull: ["$holdUntil", now] };
+  await orders().updateMany({ _id: { $in: stale.map((order) => order._id) }, status: "pending" }, [
     {
-      $set: { status: "cancelled", paymentStatus: "failed", holdUntil: null, updatedAt: now },
-      $push: { timeline: { status: "cancelled", at: now, note: "The 30 minute checkout ended without payment, so the work was released", by: "system" } },
+      $set: {
+        status: "cancelled",
+        paymentStatus: "failed",
+        holdUntil: null,
+        updatedAt: now,
+        timeline: {
+          $concatArrays: [{ $ifNull: ["$timeline", []] }, [{ status: "cancelled", at: ended, note: "The 30 minute checkout ended without payment, so the work was released", by: "system" }]],
+        },
+      },
     },
-  );
+  ]);
   await listings().updateMany({ "holds.until": { $lte: now } }, { $pull: { holds: { until: { $lte: now } } } });
   return stale.length;
 }

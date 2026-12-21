@@ -5,7 +5,9 @@ import { AppError } from "../../utils/AppError.js";
 import { notificationModel } from "./model.js";
 
 async function getMine(req: Request, res: Response) {
-  const data = await notificationModel.listFor(toObjectId(req.user!.id)!, 20);
+  // the bell shows the latest 20; the notifications page asks for up to 100
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const data = await notificationModel.listFor(toObjectId(req.user!.id)!, limit);
   sendResponse(res, { message: "Notifications retrieved", data });
 }
 
