@@ -21,6 +21,19 @@ export async function alignJoinDates(db: Db) {
     ["reviews", "reviewerId"],
     ["comments", "authorId"],
   ] as const;
+  // a studio's owner is there from the start, and joining a studio is something a person does after joining Khayal
+  for (const studio of await db.collection("user").find({ kind: "studio", "members.0": { $exists: true } }, { projection: { ownerId: 1, members: 1, createdAt: 1 } }).toArray()) {
+    const members = (studio.members ?? []) as { userId: unknown; joinedAt?: Date }[];
+    const times = members.map((m) => m.joinedAt).filter((at): at is Date => at instanceof Date);
+    const first = times.length ? new Date(Math.min(...times.map((at) => at.getTime()))) : null;
+    const owner = members.findIndex((m) => String(m.userId) === String(studio.ownerId));
+    if (first && owner >= 0 && members[owner].joinedAt instanceof Date && members[owner].joinedAt! > first) {
+      await db.collection("user").updateOne({ _id: studio._id }, { $set: { [`members.${owner}.joinedAt`]: first } });
+      members[owner].joinedAt = first;
+    }
+    if (first && studio.createdAt instanceof Date && first < studio.createdAt) await db.collection("user").updateOne({ _id: studio._id }, { $set: { createdAt: first } });
+    for (const member of members) note(member.userId, member.joinedAt);
+  }
   for (const [collection, field] of sources) {
     const rows = await db
       .collection(collection)
