@@ -165,12 +165,12 @@ const KEPT_AMOUNT = { $subtract: ["$amount", { $ifNull: ["$refundedAmount", 0] }
 async function adminOverview(range: Range) {
   const real = await realOnly();
   const db = getDB();
-  const paid = { paymentStatus: { $in: ["paid", "refunded"] } };
   const [people, works, orders, revenue, fees, listingStatus, topCategories, pendingWorks, oldestPending, pendingApplications, newMessages, openReports, lateShipments, events, openProblems, failedRefunds] =
     await Promise.all([
       metric("user", {}, 1, range),
       metric("listings", {}, 1, range),
-      metric("orders", paid, 1, range, "paidAt"),
+      // the same orders the sales value counts: paid and kept, so the two cards agree
+      metric("orders", KEPT_SALES, 1, range, "paidAt"),
       metric("orders", KEPT_SALES, KEPT_AMOUNT, range, "paidAt"),
       metric("orders", KEPT_SALES, "$fee", range, "paidAt"),
       db.collection("listings").aggregate([{ $match: real }, { $group: { _id: "$status", n: { $sum: 1 } } }, { $project: { _id: 0, status: "$_id", n: 1 } }]).toArray(),

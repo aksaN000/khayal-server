@@ -64,7 +64,9 @@ async function list(res: Response, query: OrderListQuery, base: Filter<OrderDoc>
       { "seller.name": text },
       { "seller.businessName": text },
       { "listing.title": text },
-      ...(/^[a-f\d]{4,24}$/i.test(term) ? [{ $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: `${term}$`, options: "i" } } }] : []),
+      // an order code is the last 8 characters of the id, so part of a code ("KH-0D08") matches anywhere in those 8
+      ...(/^[a-f\d]{3,8}$/i.test(term) ? [{ $expr: { $regexMatch: { input: { $substrCP: [{ $toString: "$_id" }, 16, 8] }, regex: term, options: "i" } } }] : []),
+      ...(/^[a-f\d]{9,24}$/i.test(term) ? [{ $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: `${term}$`, options: "i" } } }] : []),
     ];
   }
   const skip = (query.page - 1) * query.limit;
