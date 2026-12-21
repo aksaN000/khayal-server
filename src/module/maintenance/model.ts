@@ -42,7 +42,8 @@ async function shiftSampleDates(now: Date) {
     await meta.insertOne({ _id: CLOCK, at: now });
     return 0;
   }
-  const delta = now.getTime() - clock.at.getTime();
+  // whole hours only, so seeded times such as a 5 pm reception stay on the hour; the rest carries to the next run
+  const delta = Math.floor((now.getTime() - clock.at.getTime()) / (60 * 60 * 1000)) * 60 * 60 * 1000;
   if (delta < 60 * 60 * 1000) return 0;
 
   for (const [name, fields] of Object.entries(DATE_FIELDS)) {
@@ -69,7 +70,7 @@ async function shiftSampleDates(now: Date) {
     if (name === "payments") set.refunds = shiftArray("refunds", delta);
     await db.collection(name).updateMany({ seed: true }, [{ $set: set }]);
   }
-  await meta.updateOne({ _id: CLOCK }, { $set: { at: now } });
+  await meta.updateOne({ _id: CLOCK }, { $set: { at: new Date(clock.at.getTime() + delta) } });
   return Math.round(delta / (60 * 60 * 1000));
 }
 

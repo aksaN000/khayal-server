@@ -279,7 +279,7 @@ async function seed() {
           seed: true,
           updatedAt: createdAt,
         },
-        $setOnInsert: { views: 20 + pick(work.key, "views", 600), holds: [] },
+        $setOnInsert: { views: isPending ? 0 : 20 + pick(work.key, "views", 600), holds: [] },
         $unset: { edition: "", hold: "" },
       },
       { upsert: true },
