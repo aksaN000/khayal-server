@@ -336,7 +336,13 @@ export async function seedCommunity(db: Db, owners: Map<string, ObjectId>, now: 
     });
   }
   if (demoUser) {
-    postRows.filter((post) => post.linkedListingId && followRows.some((row) => row.followerId.equals(demoUser._id) && row.followingId.equals(post.authorId))).slice(0, 3).forEach((post, i) => {
+    // one notice per work, even when several posts link the same one
+    const noticed = new Set<string>();
+    postRows
+      .filter((post) => post.linkedListingId && followRows.some((row) => row.followerId.equals(demoUser._id) && row.followingId.equals(post.authorId)))
+      .filter((post) => !noticed.has(String(post.linkedListingId)) && Boolean(noticed.add(String(post.linkedListingId))))
+      .slice(0, 3)
+      .forEach((post, i) => {
       note(demoUser._id, "new_work", `New from ${post.author.businessName ?? post.author.name}: "${post.linkedListing?.title}".`, `/listings/${String(post.linkedListingId)}`, post.createdAt, i > 0);
     });
   }
