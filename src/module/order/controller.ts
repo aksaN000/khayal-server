@@ -86,9 +86,8 @@ async function abandon(req: Request, res: Response) {
 
 async function getMine(req: Request, res: Response) {
   const query = orderListSchema.parse(req.query);
-  const base: Filter<OrderDoc> = { buyerId: toObjectId(req.user!.id)! };
-  if (!query.paymentStatus) base.paymentStatus = { $ne: "failed" };
-  await list(res, query, base, "Your orders retrieved");
+  // unpaid checkouts that ended stay in the buyer's history, under Cancelled
+  await list(res, query, { buyerId: toObjectId(req.user!.id)! }, "Your orders retrieved");
 }
 
 async function getSales(req: Request, res: Response) {
