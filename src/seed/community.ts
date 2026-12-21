@@ -18,7 +18,7 @@ const STUDIO_POSTS: { studio: Studio; as?: "self"; kind: PostDoc["kind"]; custom
     hours: 5,
     category: "calligraphy",
     link: true,
-    caption: "Proofing a new calligraphy edition today. The gold in the border kept printing too warm, so we made three proofs before it matched the museum scan. Edition of 25, numbered by hand.",
+    caption: "Proofing a new calligraphy edition today. The gold in the border kept printing too warm, so we made three proofs before it matched the museum scan. Every print in the edition is numbered by hand.",
     story: [
       { kind: "process", hours: 76, caption: "Cleaning the museum scan of this page before anything is printed. Every speck is checked against the original, so nothing the scribe made is lost and nothing new is added." },
       { kind: "process", hours: 30, caption: "First proof on cotton rag. The black sits well and the paper takes it softly, but the gold border needs another pass." },

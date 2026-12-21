@@ -32,8 +32,8 @@ function findSpectrum(filter: Filter<ListingDoc>) {
 
 // which kinds and conditions the public works actually have, so the browse filters only offer choices that can match
 async function findFacets(filter: Filter<ListingDoc>) {
-  const [kinds, conditions] = await Promise.all([listings().distinct("kind", filter), listings().distinct("condition", filter)]);
-  return { kinds: kinds.filter(Boolean), conditions: conditions.filter(Boolean) };
+  const [kinds, conditions, colours] = await Promise.all([listings().distinct("kind", filter), listings().distinct("condition", filter), listings().distinct("colours", filter)]);
+  return { kinds: kinds.filter(Boolean), conditions: conditions.filter(Boolean), colours: colours.filter(Boolean) };
 }
 
 async function countByCategory(filter: Filter<ListingDoc>) {

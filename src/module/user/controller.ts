@@ -267,6 +267,7 @@ async function getPublicProfile(req: Request, res: Response) {
     message: "Profile retrieved",
     data: {
       _id: String(user._id),
+      studio: user.kind === "studio",
       name: user.name,
       image: user.image ?? null,
       coverImage: artist ? (user.profileCover ?? null) : null,

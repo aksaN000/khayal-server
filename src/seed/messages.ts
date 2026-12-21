@@ -82,8 +82,8 @@ const THREADS: SampleThread[] = [
     workOf: 0,
     readBy: [true, true],
     lines: [
-      { from: 1, ago: 9 * DAY, work: true, text: "If I collect this one unframed, what kind of frame would you suggest?" },
-      { from: 0, ago: 9 * DAY - 3 * HOUR, by: "arif.applicant@sample.khayal.art", text: "A thin natural wood frame with a wide white mat suits it best. The paper is warm, so a pure white mat makes the ink look darker and calmer." },
+      { from: 1, ago: 9 * DAY, work: true, text: "Would this one suit a pale wall in a small room?" },
+      { from: 0, ago: 9 * DAY - 3 * HOUR, by: "arif.applicant@sample.khayal.art", text: "It would. Hang it at eye level with some empty wall around it. The paper is warm, so against white the ink looks darker and calmer." },
       { from: 1, ago: 8 * DAY, text: "Perfect, that is what I will do." },
     ],
   },

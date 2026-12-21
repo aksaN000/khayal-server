@@ -125,7 +125,7 @@ const PLANS: Plan[] = [
     kind: "other",
     custom: "new in the shop",
     hours: 110,
-    caption: "Another sheet from the watercolour edition, now framed in pale oak. The paper takes the colour beautifully.",
+    caption: "Another sheet from the watercolour edition, laid out before packing. The paper takes the colour beautifully.",
     images: [{ work: "nadia:1" }],
     link: "nadia:1",
   },

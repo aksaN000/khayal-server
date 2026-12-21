@@ -19,6 +19,8 @@ export function personCard(user: UserDoc & { works?: number }, following?: Set<s
   const shop = hasShop(user);
   return {
     _id: String(user._id),
+    // a studio's page is its shop page, so lists link it there rather than to a person's profile
+    studio: user.kind === "studio",
     name: user.name,
     image: user.image ?? null,
     city: user.showCity === false ? null : (user.city ?? null),
