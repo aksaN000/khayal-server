@@ -60,11 +60,15 @@ function bucketKeys(range: Range) {
       cursor.setUTCMonth(cursor.getUTCMonth() + 1);
     }
   } else {
+    // walk Dhaka calendar days (held as UTC midnights), so the keys match $dateTrunc in Dhaka time at any hour;
+    // weeks start on Sunday, as $dateTrunc's weeks do
     const step = unit === "week" ? 7 : 1;
-    if (unit === "week") cursor.setUTCDate(cursor.getUTCDate() - cursor.getUTCDay());
-    while (cursor <= now) {
-      keys.push(fmt(cursor));
-      cursor.setUTCDate(cursor.getUTCDate() + step);
+    const day = new Date(`${fmt(start)}T00:00:00Z`);
+    const last = new Date(`${fmt(now)}T00:00:00Z`);
+    if (unit === "week") day.setUTCDate(day.getUTCDate() - day.getUTCDay());
+    while (day <= last) {
+      keys.push(day.toISOString().slice(0, 10));
+      day.setUTCDate(day.getUTCDate() + step);
     }
   }
   return { keys, unit };
