@@ -9,7 +9,7 @@ import { orderModel } from "../order/model.js";
 import { reviewModel } from "./model.js";
 import { reviewListSchema } from "./validation.js";
 import { escapeRegex } from "../../utils/escapeRegex.js";
-import { reviewerShown } from "../user/model.js";
+import { reviewerShown, userModel } from "../user/model.js";
 import { accessOf } from "../../utils/studio.js";
 import { realOnly } from "../site/model.js";
 import { sellerKind } from "../../utils/artist.js";
@@ -62,7 +62,11 @@ async function createReview(req: Request, res: Response) {
 async function getMine(req: Request, res: Response) {
   const query = reviewListSchema.parse(req.query);
   const { items, total } = await reviewModel.findMany({ reviewerId: toObjectId(req.user!.id)! }, (query.page - 1) * query.limit, query.limit);
-  sendResponse(res, { message: "Your reviews retrieved", data: { items, meta: meta(query.page, query.limit, total) } });
+  // your own list says whom each review was for, so it names the studio or artist alongside the work
+  const sellers = await userModel.cardsByIds([...new Map(items.map((review) => [String(review.sellerId), review.sellerId])).values()]);
+  const sellerName = new Map(sellers.map((seller) => [String(seller._id), seller.businessName ?? seller.name]));
+  const named = items.map((review) => ({ ...review, sellerName: sellerName.get(String(review.sellerId)) ?? null }));
+  sendResponse(res, { message: "Your reviews retrieved", data: { items: named, meta: meta(query.page, query.limit, total) } });
 }
 
 async function getForArtist(req: Request, res: Response) {
