@@ -228,7 +228,7 @@ export async function replyToProblem(order: OrderDoc, reply: string, byName?: st
     order._id,
     { "problem.artistReply": null, "problem.decision": null },
     { "problem.artistReply": reply, "problem.repliedAt": new Date() } as Partial<OrderDoc>,
-    event(order.status, "The artist replied to the problem report", "artist", byName),
+    event(order.status, `The ${sellerKind(order.seller)} replied to the problem report`, "artist", byName),
   );
   if (!updated) throw new AppError(409, "There is no open problem to reply to, or you already replied");
   await notificationModel.notify(order.buyerId, "problem_reply", `The ${sellerKind(order.seller)} replied to your problem report on “${order.listing.title}”. Khayal will decide soon.`, orderLink(order, "buyer"));

@@ -89,14 +89,14 @@ async function activity(sellerId?: ObjectId) {
   const [works, applications, orders, reviews, people, messages] = await Promise.all([
     db
       .collection("listings")
-      .find(listingMatch, { projection: { title: 1, status: 1, createdAt: 1, updatedAt: 1, "seller.name": 1 } })
+      .find(listingMatch, { projection: { title: 1, status: 1, kind: 1, createdAt: 1, updatedAt: 1, approvedAt: 1, "seller.name": 1 } })
       .sort({ updatedAt: -1 })
       .limit(8)
       .toArray(),
     sellerId ? [] : db.collection("sellerApplications").find(real, { projection: { type: 1, applicant: 1, businessName: 1, status: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(5).toArray(),
     db
       .collection("orders")
-      .find(sellerId ? { sellerId } : real, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1 } })
+      .find(sellerId ? { sellerId } : real, { projection: { "listing.title": 1, status: 1, amount: 1, createdAt: 1, updatedAt: 1, timeline: { $slice: -2 } } })
       .sort({ updatedAt: -1 })
       .limit(8)
       .toArray(),
@@ -114,7 +114,9 @@ async function activity(sellerId?: ObjectId) {
   const events = [
     ...works.map((work) => ({
       type: "work",
-      at: work.updatedAt ?? work.createdAt,
+      // the moment that matches the words: sent for review when it was added, live when it was approved;
+      // updatedAt alone moves with any later edit and made old works read as new
+      at: work.status === "pending" ? work.createdAt : work.status === "approved" ? (work.approvedAt ?? work.createdAt) : (work.updatedAt ?? work.createdAt),
       text:
         work.status === "pending"
           ? `“${work.title}” is waiting for review`
@@ -136,13 +138,19 @@ async function activity(sellerId?: ObjectId) {
       by: null,
       href: `${base}/sellers`,
     })),
-    ...orders.map((order) => ({
-      type: "order",
-      at: order.updatedAt ?? order.createdAt,
-      text: `Order for “${order.listing?.title ?? "a work"}” is ${ORDER_WORDS[order.status] ?? order.status}`,
-      by: null,
-      href: `${base}/${sellerId ? "sales" : "orders"}?order=${String(order._id)}`,
-    })),
+    ...orders.map((order) => {
+      // an order's latest event, with its own time: a reply to a problem is not a new delivery
+      const [before, last] = (order.timeline ?? []).length > 1 ? order.timeline : [null, order.timeline?.[0]];
+      const title = `“${order.listing?.title ?? "a work"}”`;
+      const changed = !last || !before || before.status !== last.status;
+      return {
+        type: "order",
+        at: last?.at ?? order.updatedAt ?? order.createdAt,
+        text: changed ? `Order for ${title} is ${ORDER_WORDS[order.status] ?? order.status}` : `Order for ${title}: ${last.note.charAt(0).toLowerCase()}${last.note.slice(1).replace(/\.$/, "")}`,
+        by: null,
+        href: `${base}/${sellerId ? "sales" : "orders"}?order=${String(order._id)}`,
+      };
+    }),
     ...reviews.map((review) => ({
       type: "review",
       at: review.createdAt,

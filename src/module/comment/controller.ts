@@ -12,6 +12,7 @@ import { targetInfo } from "../appreciation/model.js";
 import { notificationModel } from "../notification/model.js";
 import { identityOf } from "../post/model.js";
 import { commentModel } from "./model.js";
+import { excerpt } from "../../utils/excerpt.js";
 
 const listSchema = z.object({ targetType: z.enum(TARGET_TYPES), targetId: z.string().regex(/^[a-f\d]{24}$/i) });
 
@@ -86,7 +87,7 @@ async function deleteComment(req: Request, res: Response) {
   if (req.user!.role !== "admin" && !comment.authorId.equals(req.user!.id)) throw new AppError(403, "You can only delete your own comments");
   const removed = await commentModel.remove(comment);
   // when the team removes someone's comment, they are told
-  if (!comment.authorId.equals(req.user!.id)) await notificationModel.notify(comment.authorId, "content_hidden", `The Khayal team removed your comment: “${comment.text.slice(0, 80)}”`, "/dashboard");
+  if (!comment.authorId.equals(req.user!.id)) await notificationModel.notify(comment.authorId, "content_hidden", `The Khayal team removed your comment: “${excerpt(comment.text, 80)}”`, "/dashboard");
   sendResponse(res, { message: removed > 1 ? "The comment and its replies were deleted" : "The comment was deleted" });
 }
 

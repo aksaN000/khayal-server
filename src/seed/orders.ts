@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type Db, ObjectId } from "mongodb";
 import type { ListingDoc, NotificationDoc, OrderDoc, OrderEvent, PaymentDoc, ReviewDoc, UserDoc } from "../types/index.js";
+import { sellerKind } from "../utils/artist.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -229,7 +230,7 @@ export async function seedOrders(db: Db, studioOwners: Map<string, ObjectId>, no
         decision: { outcome: "partial", amount: 800, note: "Both sides agree the mat and frame were damaged in transit and the print is fine. A partial refund covers a local repair.", decidedAt },
       };
       timeline.push({ status: "delivered", at: reportedAt, note: "The buyer reported a problem", by: "buyer" });
-      timeline.push({ status: "delivered", at: repliedAt, note: "The artist replied to the problem report", by: "artist" });
+      timeline.push({ status: "delivered", at: repliedAt, note: `The ${sellerKind(listing.seller)} replied to the problem report`, by: "artist" });
       timeline.push({ status: "delivered", at: decidedAt, note: "Khayal decided: 800 taka refunded. The photos show transit damage to the mat and frame only.", by: "admin" });
       refunds.push({ reference: `RF-${String(id).slice(-8).toUpperCase()}-1`, amount: 800, reason: "problem_partial", at: decidedAt });
       refundedAmount = 800;

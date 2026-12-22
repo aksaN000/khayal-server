@@ -82,7 +82,8 @@ async function checkout(req: Request, res: Response) {
 
 async function abandon(req: Request, res: Response) {
   const { order } = await loadOrder(req, ["buyer"]);
-  if (order.status === "pending") await cancelCheckout(order, "The buyer left the payment page");
+  // the order page's "Cancel this order" says so; leaving the payment page is the other way here
+  if (order.status === "pending") await cancelCheckout(order, req.body?.reason === "cancelled" ? "Cancelled by the buyer" : "The buyer left the payment page");
   sendResponse(res, { message: "The checkout was cancelled and the work released" });
 }
 

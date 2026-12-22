@@ -6,6 +6,7 @@ import { AppError } from "../../utils/AppError.js";
 import type { ListingDoc } from "../../types/index.js";
 import { toObjectId } from "../../utils/objectId.js";
 import { siteGuide } from "./knowledge.js";
+import { fallbackFollowUps, fallbackReply, isBangla, scrubAmounts, toAsciiDigits } from "./text.js";
 import { isLive } from "../site/model.js";
 import { EMBED_DIMS, rubaiModel } from "./model.js";
 import { showModel, stateOf } from "../show/model.js";
@@ -197,7 +198,8 @@ export function shortReason(text: string) {
   return cleaned.split(/\s+/).filter(Boolean).slice(0, 6).join(" ");
 }
 
-async function runTool(name: string, args: Record<string, unknown>, seen: Set<string>) {
+// found: the works the latest search returned, in order, so a reply that forgets its card lines can still show them
+async function runTool(name: string, args: Record<string, unknown>, seen: Set<string>, found: string[]) {
   if (name === "search_works") {
     const mood = typeof args.mood === "string" ? args.mood.slice(0, 300) : "";
     const keywords = typeof args.keywords === "string" ? args.keywords.slice(0, 120) : "";
@@ -218,11 +220,13 @@ async function runTool(name: string, args: Record<string, unknown>, seen: Set<st
       limit: 8,
     });
     rows.forEach((row) => seen.add(String(row._id)));
+    found.splice(0, found.length, ...rows.map((row) => String(row._id)));
     const maxPrice = num("maxPrice");
     if (!rows.length && maxPrice !== undefined) {
       // nothing fits the budget: show the closest works above it instead of giving up
       const above = (await rubaiModel.search({ text: keywords || mood || undefined, vector: vector ?? undefined, limit: 12 })).sort((a, b) => a.price - b.price).slice(0, 4);
       above.forEach((row) => seen.add(String(row._id)));
+      found.splice(0, found.length, ...above.map((row) => String(row._id)));
       return {
         results: above.map(compact),
         note: `No work is priced at or under ${maxPrice} taka. Say so plainly, then show these, the closest matches above that budget, as cards.`,
@@ -311,7 +315,7 @@ Rules you must follow:
 - For shows, call get_shows, then name each show with its /shows/slug path in your reply; only works appear as cards, so shows and people must be written out. Whenever someone asks which artists or studios to follow, meet or look at, call find_people first and write each person's name followed by their path in brackets, for example Nadia Rahman (/artists/ID), with a few words on why they fit; never invent people and never answer that question from the site guide alone.
 - Whenever you point to a page, write its path exactly as given (for example /shows/where-rivers-run or /artists/ID); the chat turns paths into links. Write the bare path, never markdown link syntax like [text](path).
 - If nothing fits, say so kindly and suggest how to widen the search.
-- End every reply with [[next:three short follow-up questions the person might ask, separated by |]].
+- End every reply with [[next:three short things the person might say next, separated by |]]. Write them in the person's own voice, because tapping one sends it as their message (for example: Show me more river scenes | Something under 5000 taka | Which of these is an original?), and in the language of their latest message.
 - Never ask for or repeat personal details such as phone numbers, addresses or emails.
 
 Category slugs: ${categories.map((c) => `${c.slug} (${c.name})`).join(", ")}.
@@ -322,8 +326,6 @@ ${siteGuide(live)}`;
 export type ChatMessage = { role: "user" | "model"; text: string };
 
 export type RubaiCard = { id: string; title: string; artist: string; studio: string; image: string; price: number; size: string; framed: boolean; type: string; why: string; available: boolean };
-
-const AMOUNT = /(?:৳|tk\.?|bdt|taka)\s?(\d[\d,]*)|(\d[\d,]{2,})\s?(?:৳|tk\b|bdt|taka)/gi;
 
 type CardRow = Pick<ListingDoc, "_id" | "title" | "original" | "seller" | "images" | "price" | "widthCm" | "heightCm" | "framed" | "kind" | "status">;
 
@@ -347,10 +349,10 @@ function cardOf(row: CardRow, why: string): RubaiCard {
   };
 }
 
-const FOLLOW_UPS_AFTER_WORKS = ["Show me more like these", "Something smaller", "What about originals only?"];
-const FOLLOW_UPS = ["Find a work for my room", "How do custom pieces work?", "What is on show now?"];
-
-export async function chat(history: ChatMessage[], contextId: string | null) {
+export async function chat(asked: ChatMessage[], contextId: string | null) {
+  // Bangla digits become ASCII so "৮০০০ টাকা" is read as the same budget as "8000 taka"
+  const history = asked.map((message) => (message.role === "user" ? { ...message, text: toAsciiDigits(message.text) } : message));
+  const language = isBangla([...asked].reverse().find((message) => message.role === "user")?.text ?? "") ? "bn" : "en";
   const categories = await rubaiModel.listCategories();
   let context: string | null = null;
   const contextObjectId = toObjectId(contextId);
@@ -361,6 +363,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
 
   const contents: Content[] = history.map((message) => ({ role: message.role, parts: [{ text: message.text }] }));
   const seen = new Set<string>();
+  const found: string[] = [];
   let text = "";
 
   try {
@@ -380,7 +383,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
       contents.push({ role: "model", parts: response.candidates?.[0]?.content?.parts ?? calls.map((call) => ({ functionCall: call }) as Part) });
       const results: Part[] = [];
       for (const call of calls) {
-        const output = await runTool(call.name ?? "", (call.args ?? {}) as Record<string, unknown>, seen);
+        const output = await runTool(call.name ?? "", (call.args ?? {}) as Record<string, unknown>, seen, found);
         results.push({ functionResponse: { id: call.id, name: call.name, response: output } });
       }
       contents.push({ role: "user", parts: results });
@@ -393,6 +396,9 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
   for (const match of text.matchAll(/\[\[work:([a-f\d]{24})\|?([^\]]*)\]\]/gi)) {
     if (!picks.some((pick) => pick.id === match[1]) && picks.length < 4) picks.push({ id: match[1], why: shortReason(match[2]) });
   }
+  // A search ran but the reply named none of its works (seen most in Bangla replies): show what the search found,
+  // so the text never talks about works the page does not show.
+  if (!picks.length) found.slice(0, 4).forEach((id) => picks.push({ id, why: "" }));
   const next = (text.match(/\[\[next:([^\]]*)\]\]/i)?.[1] ?? "")
     .split("|")
     .map((item) => item.trim())
@@ -406,18 +412,17 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
     .map((pick) => cardOf(byId.get(pick.id)!, pick.why));
 
   const allowed = new Set<number>([...cards.flatMap((card) => [card.price]), ...[...(history.at(-1)?.text ?? "").matchAll(/\d[\d,]*/g)].map((m) => Number(m[0].replace(/,/g, "")))]);
-  const reply = text
+  const reply = scrubAmounts(text, allowed, language)
     .replace(/\[\[work:[^\]]*\]\]/gi, "")
     .replace(/\[\[next:[^\]]*\]\]/gi, "")
-    .replace(AMOUNT, (whole, a, b) => (allowed.has(Number(String(a ?? b).replace(/,/g, ""))) ? whole : "the listed price"))
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
   return {
-    reply: reply || (cards.length ? "Here are a few works that fit." : "I could not find an answer to that. Could you tell me a little more?"),
+    reply: reply || fallbackReply(language, cards.length > 0),
     cards,
     // the model sometimes leaves out its follow-ups, so a reply always offers somewhere to go next
-    next: next.length ? next : cards.length ? FOLLOW_UPS_AFTER_WORKS : FOLLOW_UPS,
+    next: next.length ? next : fallbackFollowUps(language, cards.length > 0),
   };
 }
 
