@@ -117,14 +117,14 @@ async function activity(sellerId?: ObjectId) {
       at: work.updatedAt ?? work.createdAt,
       text:
         work.status === "pending"
-          ? `"${work.title}" is waiting for review`
+          ? `“${work.title}” is waiting for review`
           : work.status === "rejected"
-            ? `"${work.title}" needs changes`
+            ? `“${work.title}” needs changes`
             : work.status === "sold"
               ? work.kind === "print"
-                ? `Every print of "${work.title}" was collected`
-                : `"${work.title}" was collected`
-              : `"${work.title}" is live`,
+                ? `Every print of “${work.title}” was collected`
+                : `“${work.title}” was collected`
+              : `“${work.title}” is live`,
       by: sellerId ? null : work.seller?.name ?? null,
       // a work on view opens on its own page; one waiting or turned back opens in the list where it can be acted on
       href: ["approved", "sold"].includes(work.status) ? `/listings/${String(work._id)}` : `${base}/listings?status=${work.status}`,
@@ -139,7 +139,7 @@ async function activity(sellerId?: ObjectId) {
     ...orders.map((order) => ({
       type: "order",
       at: order.updatedAt ?? order.createdAt,
-      text: `Order for "${order.listing?.title ?? "a work"}" is ${ORDER_WORDS[order.status] ?? order.status}`,
+      text: `Order for “${order.listing?.title ?? "a work"}” is ${ORDER_WORDS[order.status] ?? order.status}`,
       by: null,
       href: `${base}/${sellerId ? "sales" : "orders"}?order=${String(order._id)}`,
     })),
@@ -157,7 +157,7 @@ async function activity(sellerId?: ObjectId) {
       by: null,
       href: `${base}/users?search=${encodeURIComponent(person.name)}`,
     })),
-    ...messages.map((message) => ({ type: "message", at: message.createdAt, text: `${message.name} wrote about "${message.topic}"`, by: null, href: `${base}/messages` })),
+    ...messages.map((message) => ({ type: "message", at: message.createdAt, text: `${message.name} wrote about “${message.topic}”`, by: null, href: `${base}/messages` })),
   ];
   return events.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 12);
 }

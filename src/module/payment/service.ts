@@ -147,7 +147,7 @@ export async function confirmPayment(order: OrderDoc, info: Confirmation) {
       { status: "cancelled", paymentStatus: "refunded", refundedAmount: paid.amount },
       { status: "cancelled", at: new Date(), note: "The work was no longer available when the payment arrived, so the full amount was refunded", by: "system" },
     );
-    await notificationModel.notify(order.buyerId, "order_refunded", `Your payment for "${order.listing.title}" was refunded because the work was no longer available.`, `/dashboard/user/orders/${String(order._id)}`);
+    await notificationModel.notify(order.buyerId, "order_refunded", `Your payment for “${order.listing.title}” was refunded because the work was no longer available.`, `/dashboard/user/orders/${String(order._id)}`);
     return cancelled!;
   }
   if (listing.kind === "print" && listing.editionSize) {
@@ -157,8 +157,8 @@ export async function confirmPayment(order: OrderDoc, info: Confirmation) {
   }
 
   await Promise.all([
-    notificationModel.notify(order.sellerId, "order_new", `New order: "${order.listing.title}" was paid. Please ship it within 5 days.`, `/dashboard/seller/sales?order=${String(order._id)}`),
-    notificationModel.notify(order.buyerId, "payment_success", `Payment received for "${order.listing.title}". ${order.seller.businessName ?? order.seller.name} has been told.`, `/dashboard/user/orders/${String(order._id)}`),
+    notificationModel.notify(order.sellerId, "order_new", `New order: “${order.listing.title}” was paid. Please ship it within 5 days.`, `/dashboard/seller/sales?order=${String(order._id)}`),
+    notificationModel.notify(order.buyerId, "payment_success", `Payment received for “${order.listing.title}”. ${order.seller.businessName ?? order.seller.name} has been told.`, `/dashboard/user/orders/${String(order._id)}`),
   ]);
   return paid;
 }

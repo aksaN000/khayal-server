@@ -265,7 +265,7 @@ async function createListing(req: Request, res: Response) {
   });
   sendResponse(res, {
     statusCode: 201,
-    message: resolved.categoryPending ? `Your work was sent for review with the new category "${resolved.category.name}"` : "Your work was sent for review",
+    message: resolved.categoryPending ? `Your work was sent for review with the new category “${resolved.category.name}”` : "Your work was sent for review",
     data,
   });
 }
@@ -348,7 +348,7 @@ async function reviewListing(req: Request, res: Response) {
   await notificationModel.notify(
     listing.sellerId,
     approve ? "listing_approved" : "listing_rejected",
-    approve ? `"${listing.title}" is now live on Khayal.` : `"${listing.title}" needs changes: ${req.body.reason}`,
+    approve ? `“${listing.title}” is now live on Khayal.` : `“${listing.title}” needs changes: ${req.body.reason}`,
     approve ? `/listings/${String(id)}` : `/dashboard/seller/listings?status=rejected`,
   );
   if (approve && !listing.approvedAt) {
@@ -356,7 +356,7 @@ async function reviewListing(req: Request, res: Response) {
     await notificationModel.notifyMany(
       followers.map((row) => row.followerId),
       "new_work",
-      `New from ${listing.seller.businessName ?? listing.seller.name}: "${listing.title}".`,
+      `New from ${listing.seller.businessName ?? listing.seller.name}: “${listing.title}”.`,
       `/listings/${String(id)}`,
     );
   }

@@ -55,7 +55,7 @@ async function createReview(req: Request, res: Response) {
     throw error;
   }
   await reviewModel.markOrderReviewed(orderId, now);
-  await notificationModel.notify(order.sellerId, "review_new", `${data.reviewer.name} gave "${order.listing.title}" ${data.rating} star${data.rating === 1 ? "" : "s"}.`, `/artists/${String(order.sellerId)}?tab=reviews`);
+  await notificationModel.notify(order.sellerId, "review_new", `${data.reviewer.name} gave “${order.listing.title}” ${data.rating} star${data.rating === 1 ? "" : "s"}.`, `/artists/${String(order.sellerId)}?tab=reviews`);
   sendResponse(res, { statusCode: 201, message: "Thank you. Your review is now on their page.", data });
 }
 
@@ -103,7 +103,7 @@ async function setVisibility(req: Request, res: Response) {
   const data = await reviewModel.setVisibility(id, req.body.isHidden, req.body.reason ?? null);
   if (!data) throw new AppError(404, "Review not found");
   // the person who wrote it is told, as with any of their content
-  await notificationModel.notify(data.reviewerId, req.body.isHidden ? "review_hidden" : "review_shown", req.body.isHidden ? `Your review of "${data.listing.title}" was hidden: ${req.body.reason}` : `Your review of "${data.listing.title}" is visible again.`, "/dashboard/user/reviews");
+  await notificationModel.notify(data.reviewerId, req.body.isHidden ? "review_hidden" : "review_shown", req.body.isHidden ? `Your review of “${data.listing.title}” was hidden: ${req.body.reason}` : `Your review of “${data.listing.title}” is visible again.`, "/dashboard/user/reviews");
   sendResponse(res, { message: req.body.isHidden ? "The review is hidden from the public" : "The review is visible again", data });
 }
 
@@ -113,7 +113,7 @@ async function removeReview(req: Request, res: Response) {
   const review = await reviewModel.findById(id);
   const result = await reviewModel.remove(id);
   if (!result.deletedCount || !review) throw new AppError(404, "Review not found");
-  await notificationModel.notify(review.reviewerId, "review_removed", `Your review of "${review.listing.title}" was removed by the Khayal team.`, "/dashboard/user/reviews");
+  await notificationModel.notify(review.reviewerId, "review_removed", `Your review of “${review.listing.title}” was removed by the Khayal team.`, "/dashboard/user/reviews");
   sendResponse(res, { message: "The review was removed" });
 }
 

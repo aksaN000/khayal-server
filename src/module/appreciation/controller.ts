@@ -21,7 +21,7 @@ async function toggle(req: Request, res: Response) {
   if (!target.ownerId.equals(me) && (await blockedBetween(me, target.ownerId))) throw new AppError(403, "You cannot appreciate this");
   const result = await appreciationModel.toggle(me, req.body.targetType, targetId);
   if (result.appreciated && !target.ownerId.equals(me)) {
-    await notificationModel.notify(target.ownerId, "appreciation", `${req.user!.name} appreciated "${target.title}".`, target.link, req.user!.actingFor?.personId ?? req.user!.id);
+    await notificationModel.notify(target.ownerId, "appreciation", `${req.user!.name} appreciated “${target.title}”.`, target.link, req.user!.actingFor?.personId ?? req.user!.id);
   }
   sendResponse(res, { message: result.appreciated ? "Appreciated" : "Appreciation removed", data: result });
 }

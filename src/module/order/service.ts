@@ -135,7 +135,7 @@ export async function shipOrder(order: OrderDoc, courier: string, trackingNote: 
     event("shipped", `Shipped with ${courier}${trackingNote ? `. ${trackingNote}` : ""}`, "artist", byName),
   );
   if (!updated) throw new AppError(409, "Only paid orders that have not shipped yet can be marked shipped");
-  await notificationModel.notify(order.buyerId, "order_shipped", `"${order.listing.title}" is on its way with ${courier}.`, orderLink(order, "buyer"));
+  await notificationModel.notify(order.buyerId, "order_shipped", `“${order.listing.title}” is on its way with ${courier}.`, orderLink(order, "buyer"));
   return updated;
 }
 
@@ -151,7 +151,7 @@ export async function confirmDelivery(order: OrderDoc, by: "buyer" | "system") {
     ),
   );
   if (!updated) throw new AppError(409, "Only shipped orders can be marked delivered");
-  await notificationModel.notify(order.sellerId, "order_delivered", `"${order.listing.title}" was delivered. Your earnings are confirmed.`, orderLink(order, "seller"));
+  await notificationModel.notify(order.sellerId, "order_delivered", `“${order.listing.title}” was delivered. Your earnings are confirmed.`, orderLink(order, "seller"));
   return updated;
 }
 
@@ -173,12 +173,12 @@ export async function cancelPaidOrder(order: OrderDoc, by: "buyer" | "system", n
   } catch {
     // still cancelled and paid, which puts it in front of the admin to refund by hand
     updated = await orderModel.transition(order._id, {}, {}, event("cancelled", "The payment provider did not confirm the refund yet. Khayal will finish it by hand.", "system"));
-    await notificationModel.notify(order.sellerId, "order_cancelled", `The order for "${order.listing.title}" was cancelled. The work is available again.`, orderLink(order, "seller"));
+    await notificationModel.notify(order.sellerId, "order_cancelled", `The order for “${order.listing.title}” was cancelled. The work is available again.`, orderLink(order, "seller"));
     return updated!;
   }
   await Promise.all([
-    notificationModel.notify(order.buyerId, "order_refunded", `Your order for "${order.listing.title}" was cancelled and fully refunded.`, orderLink(order, "buyer")),
-    notificationModel.notify(order.sellerId, "order_cancelled", `The order for "${order.listing.title}" was cancelled. The work is available again.`, orderLink(order, "seller")),
+    notificationModel.notify(order.buyerId, "order_refunded", `Your order for “${order.listing.title}” was cancelled and fully refunded.`, orderLink(order, "buyer")),
+    notificationModel.notify(order.sellerId, "order_cancelled", `The order for “${order.listing.title}” was cancelled. The work is available again.`, orderLink(order, "seller")),
   ]);
   return updated!;
 }
@@ -199,7 +199,7 @@ export async function refundByAdmin(order: OrderDoc, amount: number | undefined,
     event(fully ? "refunded" : order.status, `Khayal refunded ${refunded.toLocaleString("en-IN")} taka. ${note}`, "admin"),
   );
   if (fully && ["confirmed", "pending"].includes(order.status)) await orderModel.relistListing(order.listingId, order.listing.edition);
-  const told = `Khayal refunded ${refunded.toLocaleString("en-IN")} taka for "${order.listing.title}". ${note}`;
+  const told = `Khayal refunded ${refunded.toLocaleString("en-IN")} taka for “${order.listing.title}”. ${note}`;
   await Promise.all([
     notificationModel.notify(order.buyerId, "order_refunded", told, orderLink(order, "buyer")),
     notificationModel.notify(order.sellerId, "order_refunded", fully && order.status === "confirmed" ? `${told} The order is closed, so there is nothing to ship.` : told, orderLink(order, "seller")),
@@ -219,7 +219,7 @@ export async function reportProblem(order: OrderDoc, reason: string, photos: str
     event(order.status, "The buyer reported a problem with photos", "buyer"),
   );
   if (!updated) throw new AppError(409, "A problem was already reported for this order");
-  await notificationModel.notify(order.sellerId, "order_problem", `The buyer of "${order.listing.title}" reported a problem. Please reply.`, orderLink(order, "seller"));
+  await notificationModel.notify(order.sellerId, "order_problem", `The buyer of “${order.listing.title}” reported a problem. Please reply.`, orderLink(order, "seller"));
   return updated;
 }
 
@@ -231,7 +231,7 @@ export async function replyToProblem(order: OrderDoc, reply: string, byName?: st
     event(order.status, "The artist replied to the problem report", "artist", byName),
   );
   if (!updated) throw new AppError(409, "There is no open problem to reply to, or you already replied");
-  await notificationModel.notify(order.buyerId, "problem_reply", `The ${sellerKind(order.seller)} replied to your problem report on "${order.listing.title}". Khayal will decide soon.`, orderLink(order, "buyer"));
+  await notificationModel.notify(order.buyerId, "problem_reply", `The ${sellerKind(order.seller)} replied to your problem report on “${order.listing.title}”. Khayal will decide soon.`, orderLink(order, "buyer"));
   return updated;
 }
 
@@ -253,8 +253,8 @@ export async function decideProblem(order: OrderDoc, outcome: "full" | "partial"
   );
   if (!updated) throw new AppError(409, "This problem was already decided");
   await Promise.all([
-    notificationModel.notify(order.buyerId, "problem_decided", `Decision on "${order.listing.title}": ${label}.`, orderLink(order, "buyer")),
-    notificationModel.notify(order.sellerId, "problem_decided", `Decision on "${order.listing.title}": ${label}.`, orderLink(order, "seller")),
+    notificationModel.notify(order.buyerId, "problem_decided", `Decision on “${order.listing.title}”: ${label}.`, orderLink(order, "buyer")),
+    notificationModel.notify(order.sellerId, "problem_decided", `Decision on “${order.listing.title}”: ${label}.`, orderLink(order, "seller")),
   ]);
   return updated;
 }

@@ -59,7 +59,7 @@ async function listReports(req: Request, res: Response) {
 // the team log names a reported work by its title and links to it, so the entry makes sense later
 function logLabel(report: { targetType: string; snapshot: { text: string; authorName: string | null; writerName?: string | null } }) {
   const who = report.snapshot.writerName ?? report.snapshot.authorName ?? "unknown";
-  if (report.targetType === "listing") return `"${report.snapshot.text.split(". ")[0]}", a work by ${who}`;
+  if (report.targetType === "listing") return `“${report.snapshot.text.split(". ")[0]}”, a work by ${who}`;
   return `${report.targetType} by ${who}`;
 }
 

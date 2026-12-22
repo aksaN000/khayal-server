@@ -40,7 +40,7 @@ async function create(req: Request, res: Response) {
   const shared = user && isDemo(user) ? false : req.body.public;
   const now = new Date();
   const doc = await collectionModel.insert({ ownerId: me, name: req.body.name, note: req.body.note, public: shared, workIds: [], createdAt: now, updatedAt: now });
-  sendResponse(res, { statusCode: 201, message: `"${doc.name}" was made`, data: (await cards([doc]))[0] });
+  sendResponse(res, { statusCode: 201, message: `“${doc.name}” was made`, data: (await cards([doc]))[0] });
 }
 
 async function update(req: Request, res: Response) {
@@ -61,7 +61,7 @@ async function update(req: Request, res: Response) {
 async function remove(req: Request, res: Response) {
   const found = await own(req);
   await collectionModel.remove(found._id);
-  sendResponse(res, { message: `"${found.name}" was removed. The works are still saved.` });
+  sendResponse(res, { message: `“${found.name}” was removed. The works are still saved.` });
 }
 
 async function addWork(req: Request, res: Response) {
@@ -73,7 +73,7 @@ async function addWork(req: Request, res: Response) {
   await collectionModel.addWork(found._id, work);
   // gathering a work also keeps it among your saved works
   await wishlistModel.add(found.ownerId, work);
-  sendResponse(res, { message: `Added to "${found.name}"` });
+  sendResponse(res, { message: `Added to “${found.name}”` });
 }
 
 async function removeWork(req: Request, res: Response) {
@@ -81,7 +81,7 @@ async function removeWork(req: Request, res: Response) {
   const work = toObjectId(req.params.listingId);
   if (!work) throw new AppError(400, "Invalid work");
   await collectionModel.removeWork(found._id, work);
-  sendResponse(res, { message: `Removed from "${found.name}"` });
+  sendResponse(res, { message: `Removed from “${found.name}”` });
 }
 
 // One collection: its owner always sees it; others only when it is public and its owner can be seen.

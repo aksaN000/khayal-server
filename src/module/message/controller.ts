@@ -268,7 +268,7 @@ async function offerPiece(req: Request, res: Response) {
   const first = other.name.split(" ")[0];
   const message = await messageModel.send(conversation._id, me._id, clientId, `I made this for you, ${first}. It is kept for you alone; you can collect it from here.`, work, actor.sentBy);
   await ping(conversation._id, other._id, me._id, "message");
-  await notificationModel.notify(other._id, "custom_piece", `${me.name} finished a piece for you: "${listing.title}".`, `/listings/${listing._id}`);
+  await notificationModel.notify(other._id, "custom_piece", `${me.name} finished a piece for you: “${listing.title}”.`, `/listings/${listing._id}`);
   sendResponse(res, { statusCode: 201, message: `Offered to ${first}`, data: { listingId: String(listing._id), message: view(message, me._id, actor.person._id) } });
 }
 

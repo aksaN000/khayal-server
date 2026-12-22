@@ -31,7 +31,7 @@ export async function resolveCategory(input: { categoryId?: ObjectId | null; new
 
   const existing = await categoryModel.findBySlugs(slugVariants(slug));
   if (existing) {
-    if (!existing.isActive && !existing.suggestedBy) throw new AppError(400, `"${existing.name}" is closed for new works. Please choose another category.`);
+    if (!existing.isActive && !existing.suggestedBy) throw new AppError(400, `“${existing.name}” is closed for new works. Please choose another category.`);
     return { categoryId: existing._id, category: { name: existing.name, slug: existing.slug }, categoryPending: !existing.isActive };
   }
 

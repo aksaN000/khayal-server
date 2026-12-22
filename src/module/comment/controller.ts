@@ -62,9 +62,9 @@ async function addComment(req: Request, res: Response) {
   });
 
   const notes = [];
-  if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on "${target.title}".`, target.link, actor));
+  if (!target.ownerId.equals(me)) notes.push(notificationModel.notify(target.ownerId, "comment", `${author.name} commented on “${target.title}”.`, target.link, actor));
   if (parentAuthor && !parentAuthor.equals(me) && !parentAuthor.equals(target.ownerId) && !(await blocked(parentAuthor))) {
-    notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on "${target.title}".`, target.link, actor));
+    notes.push(notificationModel.notify(parentAuthor, "comment_reply", `${author.name} replied to your comment on “${target.title}”.`, target.link, actor));
   }
   await Promise.all(notes);
   sendResponse(res, { statusCode: 201, message: "Comment added", data });
@@ -86,7 +86,7 @@ async function deleteComment(req: Request, res: Response) {
   if (req.user!.role !== "admin" && !comment.authorId.equals(req.user!.id)) throw new AppError(403, "You can only delete your own comments");
   const removed = await commentModel.remove(comment);
   // when the team removes someone's comment, they are told
-  if (!comment.authorId.equals(req.user!.id)) await notificationModel.notify(comment.authorId, "content_hidden", `The Khayal team removed your comment: "${comment.text.slice(0, 80)}"`, "/dashboard");
+  if (!comment.authorId.equals(req.user!.id)) await notificationModel.notify(comment.authorId, "content_hidden", `The Khayal team removed your comment: “${comment.text.slice(0, 80)}”`, "/dashboard");
   sendResponse(res, { message: removed > 1 ? "The comment and its replies were deleted" : "The comment was deleted" });
 }
 

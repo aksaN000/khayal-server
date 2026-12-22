@@ -356,7 +356,7 @@ export async function chat(history: ChatMessage[], contextId: string | null) {
   const contextObjectId = toObjectId(contextId);
   if (contextObjectId) {
     const work = await rubaiModel.findDetail(contextObjectId);
-    if (work) context = `"${work.title}" (id ${String(work._id)}), ${work.original?.artist ? `after ${work.original.artist}, ` : ""}${work.category?.name}, ${work.widthCm} x ${work.heightCm} cm, ${work.status === "sold" ? "sold" : "available"}.`;
+    if (work) context = `“${work.title}” (id ${String(work._id)}), ${work.original?.artist ? `after ${work.original.artist}, ` : ""}${work.category?.name}, ${work.widthCm} x ${work.heightCm} cm, ${work.status === "sold" ? "sold" : "available"}.`;
   }
 
   const contents: Content[] = history.map((message) => ({ role: message.role, parts: [{ text: message.text }] }));

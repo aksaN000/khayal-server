@@ -39,7 +39,7 @@ export async function sendOpeningReminders(now = new Date()) {
   let sent = 0;
   for (let show = await showModel.claimOpened(now); show; show = await showModel.claimOpened(now)) {
     const people = await showModel.takeReminders(show._id);
-    if (people.length) await notificationModel.notifyMany(people, "show_open", `"${show.title}" is open now.`, `/shows/${show.slug}`);
+    if (people.length) await notificationModel.notifyMany(people, "show_open", `“${show.title}” is open now.`, `/shows/${show.slug}`);
     sent += people.length;
   }
   return sent;
@@ -150,7 +150,7 @@ async function updateShow(req: Request, res: Response) {
     const curator = await showModel.curatorOf(current.curatorId);
     if (curator) {
       const accepted = changes.status === "published";
-      const note = accepted ? `"${data.title}" is published. Thank you for curating it.` : `"${data.title}" was sent back${data.reviewNote ? `: ${data.reviewNote}` : "."}`;
+      const note = accepted ? `“${data.title}” is published. Thank you for curating it.` : `“${data.title}” was sent back${data.reviewNote ? `: ${data.reviewNote}` : "."}`;
       await notificationModel.notify(curator._id, accepted ? "show_published" : "show_returned", note, accepted ? `/shows/${data.slug}` : curatorLink(curator));
     }
   }
@@ -165,7 +165,7 @@ async function deleteShow(req: Request, res: Response) {
   if (!result.deletedCount || !current) throw new AppError(404, "This show could not be found");
   if (current.curatorId) {
     const curator = await showModel.curatorOf(current.curatorId);
-    if (curator) await notificationModel.notify(curator._id, "show_deleted", `The Khayal team removed "${current.title}".`, curatorLink(curator));
+    if (curator) await notificationModel.notify(curator._id, "show_deleted", `The Khayal team removed “${current.title}”.`, curatorLink(curator));
   }
   sendResponse(res, { message: "The show was deleted" });
 }
