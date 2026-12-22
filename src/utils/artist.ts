@@ -13,7 +13,7 @@ export const makesArt = (user: ArtistFields) => isVerifiedArtist(user) || user.r
 // whether a seller is a studio or an artist selling under their own name, for wording (the site has the same helper)
 export const sellerKind = (seller: { businessName?: string | null }) => (seller.businessName ? "studio" : "artist");
 
-export const CARD_FIELDS = { kind: 1, name: 1, image: 1, city: 1, showCity: 1, bio: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, followerCount: 1, createdAt: 1 } as const;
+export const CARD_FIELDS = { kind: 1, name: 1, image: 1, city: 1, showCity: 1, bio: 1, businessDescription: 1, role: 1, sellerStatus: 1, businessName: 1, makesArt: 1, artistVerified: 1, followerCount: 1, createdAt: 1 } as const;
 
 export function personCard(user: UserDoc & { works?: number }, following?: Set<string>) {
   const shop = hasShop(user);
@@ -24,7 +24,8 @@ export function personCard(user: UserDoc & { works?: number }, following?: Set<s
     name: user.name,
     image: user.image ?? null,
     city: user.showCity === false ? null : (user.city ?? null),
-    bio: user.bio ? user.bio.slice(0, 160) : null,
+    // a studio writes about itself in its shop description, so its card uses that when it has no bio
+    bio: (user.bio || (user.kind === "studio" ? user.businessDescription : null))?.slice(0, 160) || null,
     businessName: shop ? (user.businessName ?? null) : null,
     isArtist: isVerifiedArtist(user),
     makesArt: makesArt(user),
